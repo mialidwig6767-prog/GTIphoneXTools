@@ -14,7 +14,7 @@ const rel = (id, tag, over = {}) => ({
 assert.equal(u.resolveRepo("bkiki7784-ux/Tools"), u.TARGET_REPO);
 assert.equal(u.resolveRepo(""), u.TARGET_REPO);
 assert.equal(u.resolveRepo("not a repo"), u.TARGET_REPO);
-assert.equal(u.resolveRepo("tengiskhaloyan4-dev/GTIphoneXTools"), u.TARGET_REPO);
+assert.equal(u.resolveRepo("mialidwig6767-prog/GTIphoneXTools"), u.TARGET_REPO);
 
 // publishable
 assert.ok(u.isReleasePublishable(rel(1, "build-1")));
@@ -80,7 +80,7 @@ assert.match(u.describeRun({ status: "completed", conclusion: "failure" }), /fai
   } });
   await gh.dispatchBuild();
   assert.equal(calls[0].o.method, "POST");
-  assert.ok(calls[0].url.includes("/repos/tengiskhaloyan4-dev/GTIphoneXTools/actions/workflows/build-ipa.yml/dispatches"));
+  assert.ok(calls[0].url.includes("/repos/mialidwig6767-prog/GTIphoneXTools/actions/workflows/build-ipa.yml/dispatches"));
   assert.equal(calls[0].o.headers.Authorization, "Bearer tok");
   assert.deepEqual(JSON.parse(calls[0].o.body), { ref: "main" });
   await assert.rejects(gh.compare("a", "main"), /404: Not Found/);
