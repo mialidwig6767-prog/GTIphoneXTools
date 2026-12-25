@@ -1,0 +1,17 @@
+{
+  "name": "gtiphonextools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GTIphonexTools iOS wrapper",
+  "scripts": {
+    "build:ios": "node scripts/build-ios.js",
+    "test:tracker-core": "node ios-tracker/test-ChatTrackerCore.js"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
+    "@capacitor/ios": "^7.4.3"
+  }
+}
