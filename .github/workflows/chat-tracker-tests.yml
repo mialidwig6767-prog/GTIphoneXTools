@@ -8,6 +8,8 @@ on:
       - 'ios-native/**'
       - 'index.html'
       - 'package.json'
+      - 'scripts/**'
+      - 'chat-tracker.js'
       - '.github/workflows/chat-tracker-tests.yml'
   push:
     branches: [main]
