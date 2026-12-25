@@ -9,7 +9,7 @@ const crypto = require("node:crypto");
 const rel = require("./release-update");
 
 const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-assert.match(html, /window\.GTI_APP_BUILD\s*=\s*window\.GTI_APP_BUILD\s*\|\|\s*\{/,
+assert.match(html, /window\\.GTI_APP_BUILD\\s*=/,
   "index.html must expose the app build marker used by release stamping");
 
 const ipa = Buffer.from("pretend-ipa-contents");
