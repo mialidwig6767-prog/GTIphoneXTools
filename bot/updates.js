@@ -5,7 +5,7 @@
 
 const crypto = require("node:crypto");
 
-const TARGET_REPO = "tengiskhaloyan4-dev/GTIphoneXTools";
+const TARGET_REPO = "mialidwig6767-prog/GTIphoneXTools";
 const LEGACY_REPOS = ["bkiki7784-ux/Tools"];
 const WORKFLOW_FILE = "build-ipa.yml";
 const DEFAULT_BRANCH = "main";
