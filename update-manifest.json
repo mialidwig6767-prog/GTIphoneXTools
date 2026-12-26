@@ -1,10 +1,10 @@
 {
-  "version": "0.0.0",
-  "build": 0,
-  "tag": "",
-  "ipaUrl": "",
-  "sha256": "",
-  "size": 0,
-  "notes": "Ожидается первая успешная сборка в новом репозитории.",
-  "publishedAt": ""
+  "version": "1.0.14",
+  "build": 14,
+  "tag": "build-14",
+  "ipaUrl": "https://github.com/mialidwig6767-prog/GTIphoneXTools/releases/download/build-14/GTIphoneXTools.ipa",
+  "sha256": "752b2004bbb743d455d53cacd13447a5daf33f8b236933adce58ac654e9887b2",
+  "size": 8719851,
+  "notes": "• fix: prevent stale IPA update manifest from old repository\n• Sync latest Discord bot runtime from source repository\n• Complete app source sync: bot runtime and dependencies\n• Transfer latest GTIphoneXTools app sources and assets\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools voice assets\n• Import GTIphoneXTools voice assets",
+  "publishedAt": "2026-12-26T07:24:46.448Z"
 }
