@@ -14,6 +14,7 @@
   state.history=Array.isArray(state.history)?state.history:[];
   let pollBusy = false;
   let lastNativeErrorToast = "";
+  let lastRecordingErrorToast = "";
   let startupResetStarted = false;
   let reportKeywordsSyncStarted = false;
 
@@ -41,16 +42,14 @@
     const p = plugin();
     if (!p?.setTrackerEnabled) return;
     startupResetStarted = true;
-    // A new app process must not inherit a stale live queue or enabled session.
-    // Answer counters and handled fingerprints remain in the native App Group.
-    state.queue = [];
+    // The broadcast session is process-scoped; unanswered reports remain
+    // persisted in local storage and the App Group.
     state.enabled = false;
     state.paused = false;
     state.startedAt = 0;
     state.hadBroadcast = false;
     state.connectionIssue = false;
     ensureDay();
-    state.daily.unanswered = 0;
     refreshHistory();
     save();
     try {
@@ -230,6 +229,12 @@
         return;
       }
       lastNativeErrorToast="";
+      if(data?.recordingStatus==="failed" && data?.recordingLastError) {
+        if(data.recordingLastError!==lastRecordingErrorToast) toast(data.recordingLastError,true);
+        lastRecordingErrorToast=data.recordingLastError;
+      } else {
+        lastRecordingErrorToast="";
+      }
       const events=Array.isArray(data?.events)?data.events:[];
       for(const event of events) {
         if(!event || !event.id || event.id===state.lastEventId) continue;
@@ -261,18 +266,11 @@
   async function start() {
     const p=plugin();
     if(!p?.showBroadcastPicker || !p?.setTrackerEnabled) {toast("ReplayKit ещё не доступен в этой сборке.",true);return;}
-    // A new Tracker session must start with an empty live queue. Preserve
-    // handled fingerprints and daily statistics, but never show stale reports
-    // left over from a previous screen broadcast or app session.
-    state.queue=[];
+    // Unanswered reports persist across app and broadcast restarts. Explicitly
+    // clearing the queue remains available through the user's clear action.
     state.enabled=true; state.paused=false; state.connectionIssue=false; state.issueAcknowledged=false; state.hadBroadcast=false; state.startedAt=Date.now();
     ensureDay(); state.daily.unanswered=0; refreshHistory(); save();
     try {
-      if(p.clearTrackerReports) await p.clearTrackerReports();
-      else {
-        await p.saveTrackerQueue?.({json:"[]"});
-        await p.saveTrackerReport?.({json:"{}"});
-      }
       // Starting the Tracker must never start local video recording.
       if(p.setVideoRecordingEnabled) await p.setVideoRecordingEnabled({enabled:false});
       await p.setTrackerEnabled({enabled:true});

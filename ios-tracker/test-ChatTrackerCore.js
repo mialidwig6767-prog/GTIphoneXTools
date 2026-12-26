@@ -130,6 +130,12 @@ assert.equal(core.parseReportText("[18:28:04] Fake_Player[0] тест"), null,
   "zero player IDs are rejected");
 assert.equal(core.parseReportText("репорт 523: помогите"), null,
   "a keyword without the game line structure is rejected");
+const longReportBody = "Текст репорта ".repeat(90).trim();
+assert.equal(
+  core.parseReportText(`Ivan_Ivanov[523]: ${longReportBody}`).text,
+  longReportBody,
+  "long OCR report bodies must not be rejected or truncated at 500 characters"
+);
 
 assert.equal(core.enqueueReport([], { id: "0", nickname: "Fake_Player", text: "тест" }).added, false,
   "zero player IDs must never enter the unanswered queue");

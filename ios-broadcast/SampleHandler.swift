@@ -93,14 +93,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
         adminActionSeen = Set(defaults.array(forKey: "gtiAdminActionSeenFingerprints") as? [String] ?? [])
         adminActionBaselineReady = defaults.bool(forKey: "gtiAdminActionBaselineReady")
         defaults.set(UUID().uuidString, forKey: "gtiAdminActionsVersion")
-        // Start each explicitly enabled Tracker broadcast with a clean live queue.
-        // This prevents a stale unanswered report from a previous session appearing
-        // immediately when the keyboard extension starts reading the App Group.
-        if defaults.bool(forKey: "gtiTrackerEnabled") {
-            clearTrackerReportPayload(defaults)
-            // Preserve trackerStartedAt: it is the boundary for this enabled session.
-            defaults.set(UUID().uuidString, forKey: "trackerSyncVersion")
-        }
+        // Pending reports survive a broadcast restart; the oldest unanswered
+        // report is restored as the active App Group payload below.
         let existingQueue = defaults.array(forKey: "gtiTrackerNativeQueue") as? [[String: Any]] ?? []
         let pendingQueue = existingQueue
             .filter { ($0["status"] as? String ?? "unanswered") == "unanswered" }
@@ -126,14 +120,21 @@ final class SampleHandler: RPBroadcastSampleHandler {
     override func broadcastPaused() {
         guard let defaults = sharedDefaults() else { return }
         defaults.set("paused", forKey: "gtiBroadcastStatus")
+        if defaults.double(forKey: "gtiRecordingStartRequestedAt") > 0 {
+            defaults.set(Date().timeIntervalSince1970, forKey: "gtiRecordingStartRequestedAt")
+        }
         // A previous frame must not count as a live heartbeat after resume.
         defaults.set(0.0, forKey: "gtiBroadcastLastFrameAt")
         defaults.synchronize()
     }
 
     override func broadcastResumed() {
-        sharedDefaults()?.set("broadcasting", forKey: "gtiBroadcastStatus")
-        sharedDefaults()?.synchronize()
+        guard let defaults = sharedDefaults() else { return }
+        defaults.set("broadcasting", forKey: "gtiBroadcastStatus")
+        if defaults.double(forKey: "gtiRecordingStartRequestedAt") > 0 {
+            defaults.set(Date().timeIntervalSince1970, forKey: "gtiRecordingStartRequestedAt")
+        }
+        defaults.synchronize()
     }
 
     override func broadcastFinished() {
@@ -142,13 +143,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
         defaults.set(false, forKey: "gtiTrackerEnabled")
         defaults.set(0.0, forKey: "trackerStartedAt")
         defaults.set(false, forKey: "gtiVideoRecordingEnabled")
+        defaults.set(0.0, forKey: "gtiRecordingStartRequestedAt")
         reportStateQueue.sync {
             reportStabilityTimers.values.forEach { $0.cancel() }
             reportStabilityTimers.removeAll()
             reportStability.removeAll(keepingCapacity: true)
         }
         defaults.set(Date().timeIntervalSince1970, forKey: "gtiBroadcastStoppedAt")
-        clearTrackerReportPayload(defaults)
         defaults.set(UUID().uuidString, forKey: "trackerSyncVersion")
         defaults.synchronize()
         finishVideoRecording(defaults: defaults, waitUntilFinished: true)
@@ -300,6 +301,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
         if videoNow - lastVideoFrameAt >= 1 {
             defaults.set(videoNow, forKey: "gtiBroadcastLastVideoFrameAt")
             lastVideoFrameAt = videoNow
+        }
+        if defaults.double(forKey: "gtiRecordingStartRequestedAt") > 0 {
+            defaults.set(0.0, forKey: "gtiRecordingStartRequestedAt")
         }
         if defaults.string(forKey: "gtiBroadcastStatus") == "starting" {
             defaults.set("broadcasting", forKey: "gtiBroadcastStatus")
@@ -471,16 +475,68 @@ final class SampleHandler: RPBroadcastSampleHandler {
     }
 
     private func detectColorValidatedReports(_ observations: [VNRecognizedTextObservation], pixelBuffer: CVPixelBuffer, defaults: UserDefaults, capturedAt: TimeInterval) {
-        let pattern = #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\[(\d{1,12})\]\s*:?\s+(.{1,500}?)\s*$"#
-        let alternatePattern = #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\s*:\s*\[\s*(\d{1,12})\s*\]\s*:\s*(.{1,500}?)\s*$"#
+        let pattern = #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\[(\d{1,12})\]\s*:?\s+(.{1,4000}?)\s*$"#
+        let alternatePattern = #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\s*:\s*\[\s*(\d{1,12})\s*\]\s*:\s*(.{1,4000}?)\s*$"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let alternateRegex = try? NSRegularExpression(pattern: alternatePattern) else {
             recordTrackerDiagnostic(defaults, "Отклонено: не удалось создать регулярное выражение структуры.")
             return
         }
+        let allFrameCandidates = observations.compactMap { observation -> (text: String, confidence: Double)? in
+            guard let candidate = observation.topCandidates(1).first else { return nil }
+            return (candidate.string, Double(candidate.confidence))
+        }
+        let allFrameLines = allFrameCandidates.map { $0.text }
+        let allFrameText = allFrameLines.joined(separator: " ")
+        let configuredKeywords = defaults.stringArray(forKey: "gtiTrackerReportPatterns")?
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            ?? ["репорт", "жалоба", "/report"]
+        func normalizeMarker(_ value: String) -> String {
+            let compatible = value.precomposedStringWithCompatibilityMapping
+                .lowercased(with: Locale(identifier: "ru_RU"))
+                .replacingOccurrences(of: "ё", with: "е")
+            let cleaned = compatible.replacingOccurrences(of: "[^\\p{L}\\p{N}_]+", with: " ", options: .regularExpression)
+            return cleaned.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        }
+        let normalizedFrame = normalizeMarker(allFrameText)
+        let hasReportContext = configuredKeywords.contains { keyword in
+            let marker = normalizeMarker(keyword)
+            return !marker.isEmpty && normalizedFrame.contains(marker)
+        }
         var acceptedLines: [String] = []
         var acceptedConfidences: [Double] = []
         var lastAcceptedBox: CGRect?
+
+        // Grand Mobile's notification wraps the reporter, ID, and message in
+        // brackets. OCR may split it into several observations, so parse the
+        // joined frame as well as individual chat lines.
+        let legacyPattern = #"(?is)\[\s*🟢?\s*вы не ответили на репорт\s*\]\s*[:：-]\s*\[\s*([\p{L}\p{N}_.-]{1,32})\s*\]\s*\[\s*(\d{1,12})\s*\]\s*[:：;-]\s*\[\s*([\s\S]{1,4000}?)\s*\]"#
+        if let legacyRegex = try? NSRegularExpression(pattern: legacyPattern),
+           let legacyMatch = legacyRegex.firstMatch(in: allFrameText, range: NSRange(allFrameText.startIndex..<allFrameText.endIndex, in: allFrameText)),
+           let nicknameRange = Range(legacyMatch.range(at: 1), in: allFrameText),
+           let idRange = Range(legacyMatch.range(at: 2), in: allFrameText),
+           let bodyRange = Range(legacyMatch.range(at: 3), in: allFrameText) {
+            let nickname = String(allFrameText[nicknameRange])
+            let playerID = String(allFrameText[idRange])
+            let body = String(allFrameText[bodyRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if Int(playerID).map({ $0 > 0 }) == true, !body.isEmpty {
+                var offset = 0
+                let matchingConfidences = allFrameCandidates.compactMap { candidate -> Double? in
+                    let candidateRange = NSRange(location: offset, length: (candidate.text as NSString).length)
+                    offset = NSMaxRange(candidateRange) + 1
+                    return NSIntersectionRange(candidateRange, legacyMatch.range).length > 0 ? candidate.confidence : nil
+                }
+                let confidence = matchingConfidences.min() ?? 0
+                detectReports(
+                    in: "\(nickname)[\(playerID)]: \(body)",
+                    defaults: defaults,
+                    capturedAt: capturedAt,
+                    confidence: confidence,
+                    lineConfidences: [confidence]
+                )
+                return
+            }
+        }
         for observation in observations {
             guard let candidate = observation.topCandidates(1).first else { continue }
             let line = candidate.string
@@ -496,7 +552,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                   Int(line[idRange]).map({ $0 > 0 }) == true else {
                 let headerPattern = #"^\s*(?:\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s+)?[\p{L}\p{N}_.-]{1,32}\s*\[\s*\d{1,12}\s*\]\s*[:：]?\s*$"#
                 let isHeader = line.range(of: headerPattern, options: [.regularExpression, .caseInsensitive]) != nil
-                if isHeader {
+                if isHeader && hasReportContext {
                     acceptedLines.append(line)
                     acceptedConfidences.append(Double(candidate.confidence))
                     lastAcceptedBox = observation.boundingBox
@@ -519,7 +575,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 }
                 continue
             }
-            // OCR confidence and pixel colors are deliberately not acceptance criteria.
+            guard hasReportContext else {
+                continue
+            }
             acceptedLines.append(line)
             acceptedConfidences.append(Double(candidate.confidence))
             lastAcceptedBox = observation.boundingBox
@@ -638,22 +696,21 @@ final class SampleHandler: RPBroadcastSampleHandler {
             return
         }
 
-        let legacyPattern = try? NSRegularExpression(
-            pattern: "\\[\\s*🟢?\\s*вы не ответили на репорт\\s*\\]\\s*[:：-]\\s*\\[\\s*([\\p{L}\\p{N}_.-]{1,32})\\s*\\]\\s*\\[\\s*(\\d{1,12})\\s*\\]\\s*[:：;-]\\s*\\[\\s*(.{1,500}?)\\s*\\]",
-            options: [.caseInsensitive]
-        )
         let reportLinePattern = try? NSRegularExpression(
-            pattern: #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\[(\d{1,12})\]\s*:?\s+(.{1,500})\s*$"#,
+            pattern: #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\[(\d{1,12})\]\s*:?\s+(.{1,4000})\s*$"#,
             options: [.caseInsensitive]
         )
         let alternateReportLinePattern = try? NSRegularExpression(
-            pattern: #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\s*:\s*\[\s*(\d{1,12})\s*\]\s*:\s*(.{1,500})\s*$"#,
+            pattern: #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\s*:\s*\[\s*(\d{1,12})\s*\]\s*:\s*(.{1,4000})\s*$"#,
             options: [.caseInsensitive]
         )
         let headerOnlyPattern = try? NSRegularExpression(
             pattern: "^\\s*([\\p{L}\\p{N}_.-]{1,32})\\s*\\[\\s*(\\d{1,12})\\s*\\]\\s*[:：;]?\\s*$",
             options: [.caseInsensitive]
         )
+        let confidenceThresholds = ["normal": 0.45, "high": 0.55, "maximum": 0.70]
+        let sensitivity = defaults.string(forKey: "gtiTrackerSensitivity") ?? "high"
+        let minimumConfidence = confidenceThresholds[sensitivity] ?? 0.55
 
         var parsedReports: [[String: Any]] = []
         var index = 0
@@ -696,6 +753,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
             }
             guard !nickname.isEmpty, let numericPlayerID = Int(playerID), numericPlayerID > 0,
                   !body.isEmpty else { continue }
+            guard entry.confidence >= minimumConfidence else {
+                recordTrackerDiagnostic(defaults, "Отклонено: низкая уверенность OCR для репорта ID=\(playerID)")
+                continue
+            }
             parsedReports.append([
                 "nickname": nickname,
                 "id": playerID,
@@ -934,7 +995,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         if left == right || left.hasPrefix(right) || right.hasPrefix(left) { return true }
         let a = Array(left)
         let b = Array(right)
-        guard max(a.count, b.count) <= 500 else { return false }
+        guard max(a.count, b.count) <= 4000 else { return false }
         var previous = Array(0...b.count)
         var current = Array(repeating: 0, count: b.count + 1)
         for i in 1...a.count {

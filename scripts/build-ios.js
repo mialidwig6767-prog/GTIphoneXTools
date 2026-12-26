@@ -45,6 +45,10 @@ fs.copyFileSync(
   path.join(process.cwd(), "ios-keyboard", "GrandMap.jpg"),
   path.join(webKeyboardDir, "GrandMap.jpg")
 );
+fs.copyFileSync(
+  path.join(process.cwd(), "ios-keyboard", "teleport-coordinates.json"),
+  path.join(webKeyboardDir, "teleport-coordinates.json")
+);
 fs.mkdirSync(webTrackerDir, { recursive: true });
 fs.mkdirSync(webVoiceDir, { recursive: true });
 for (let index = 1; index <= 90; index++) {

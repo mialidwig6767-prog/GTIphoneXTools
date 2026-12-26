@@ -117,6 +117,26 @@ assert.match(source, /button\.widthAnchor\.constraint\(equalToConstant: 106\)/, 
 assert.doesNotMatch(source, /tabs\.widthAnchor\.constraint\(\s*equalTo: tabsScroll\.frameLayoutGuide\.widthAnchor/, "tab content must be allowed to exceed the viewport and scroll horizontally");
 assert.match(source, /keyboardBodyScroll/,
   "the command body must use its dedicated scroll view");
+assert.match(source, /bodyScroll\.delaysContentTouches = true/,
+  "command scrolling must wait briefly to distinguish a tap from a pan");
+assert.match(source, /bodyScroll\.canCancelContentTouches = true/,
+  "a scrolling gesture must cancel a command button touch instead of triggering it");
+assert.match(source, /bodyScroll\.alwaysBounceVertical = true/,
+  "the command list must accept one-finger vertical gestures in every category");
+assert.match(source, /bodyScroll\.decelerationRate = \.fast/,
+  "quick flicks through a long command list must remain responsive");
+assert.match(source, /latestTrackerReportPayload\(from defaults: UserDefaults\)[\s\S]*?status[\s\S]*?unanswered/,
+  "the oldest pending report must remain available after a tracker restart");
+const reportPayloadStart = source.indexOf("private func latestTrackerReportPayload");
+const reportPayloadEnd = source.indexOf("private func updateVideoRecordingUI", reportPayloadStart);
+assert.ok(reportPayloadStart >= 0 && reportPayloadEnd > reportPayloadStart,
+  "the keyboard's shared tracker payload reader must exist");
+assert.doesNotMatch(source.slice(reportPayloadStart, reportPayloadEnd), /createdAt[\s\S]*?startedAt/,
+  "restored unanswered reports must not be filtered by the new session start time");
+assert.match(source, /gtiRecordingStartRequestedAt[\s\S]*?now - recordingRequestedAt >= 45/,
+  "REC must time out and report a cancelled or unconfirmed system broadcast");
+assert.match(source, /recordingStatus == "recording"/,
+  "the REC UI must distinguish active ReplayKit frames from a pending system confirmation");
 assert.match(source, /🔴 Нет активных репортов[\s\S]*⏰ Ожидание нового обращения —/,
   "the compact idle card must use the requested Russian labels and clock icon");
 assert.match(source, /trackerIdleLabel\?\.text = String\(format:/,
@@ -130,6 +150,8 @@ assert.ok(trackerEnableStart >= 0 && trackerEnableEnd > trackerEnableStart, "nat
 const trackerEnable = nativeSource.slice(trackerEnableStart, trackerEnableEnd);
 assert.match(trackerEnable, /let wasEnabled = defaults\.bool\(forKey: "gtiTrackerEnabled"\)/, "native tracker enable state must be checked before changing timer state");
 assert.match(trackerEnable, /if wasEnabled == enabled[\s\S]*?["]?unchanged["]?: true[\s\S]*?return/, "repeating the current enabled state must not reset the idle timer or queue");
+assert.doesNotMatch(trackerEnable, /clearTrackerReportPayload/,
+  "enabling or stopping Chat Tracker must preserve unanswered App Group reports");
 assert.match(source, /key == "⇧" \|\| key == "⌫" \? key : \(isShifted \? key\.uppercased\(\) : key\.lowercased\(\)\)/, "letter key labels must reflect shift state");
 const bodyScrollIndex = source.indexOf("rootStack.addArrangedSubview(bodyScroll)");
 const quickFieldsIndex = source.indexOf("rootStack.addArrangedSubview(buildQuickFieldsRow())");

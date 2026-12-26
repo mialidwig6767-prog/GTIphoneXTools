@@ -2,6 +2,32 @@
 import UIKit
 import ReplayKit
 
+private struct TeleportMapCoordinate: Decodable {
+    let id: Int
+    let x: Double
+    let y: Double
+    let z: Double
+}
+
+private struct TeleportMapBoundaryPoint: Decodable {
+    let x: Double
+    let y: Double
+}
+
+private struct TeleportMapCalibration: Decodable {
+    let referenceImageSize: Double
+    let androidSourceImageSize: Double
+    let iosToAndroidHomography: [Double]
+    let androidPixelToWorld: [Double]
+}
+
+private struct TeleportMapData: Decodable {
+    let schemaVersion: Int
+    let calibration: TeleportMapCalibration
+    let coordinates: [TeleportMapCoordinate]
+    let playableArea: [TeleportMapBoundaryPoint]
+}
+
 final class KeyboardViewController: UIInputViewController {
     // BariStore provisions App Groups with the Apple Team ID appended.
     // Resolve the installed identifier from this extension's signed bundle ID.
@@ -101,6 +127,7 @@ final class KeyboardViewController: UIInputViewController {
     private weak var teleportMapImageView: UIImageView?
     private weak var teleportMapScrollView: UIScrollView?
     private var teleportMapZoomScale: CGFloat = 1
+    private lazy var teleportMapData = loadTeleportMapData()
 
     private let letters = [
         ["q","w","e","r","t","y","u","i","o","p"],
@@ -231,8 +258,7 @@ final class KeyboardViewController: UIInputViewController {
                 self.lastTrackerBroadcastLive = trackerLive
                 self.trackerStateQueue.async { [weak self] in
                     guard let self else { return }
-                    let startedAt = defaults.double(forKey: "trackerStartedAt")
-                    let report = trackerLive ? self.latestTrackerReportPayload(from: defaults, startedAt: startedAt) : ""
+                    let report = trackerLive ? self.latestTrackerReportPayload(from: defaults) : ""
                     let decodedReport = self.decodeTrackerReport(report)
                     if !trackerVersion.isEmpty && defaults.string(forKey: "keyboardTrackerAckVersion") != trackerVersion {
                         defaults.set(trackerVersion, forKey: "keyboardTrackerAckVersion")
@@ -267,12 +293,25 @@ final class KeyboardViewController: UIInputViewController {
             }
 
             let videoEnabled = defaults.bool(forKey: "gtiVideoRecordingEnabled")
+            let recordingRequestedAt = defaults.double(forKey: "gtiRecordingStartRequestedAt")
+            if videoEnabled, recordingRequestedAt > 0,
+               now - recordingRequestedAt >= 45 {
+                let message = "Трансляция не запущена. Запусти GT Screen Tracker и подтверди системный запрос iOS; REC остановлен."
+                defaults.set(false, forKey: "gtiVideoRecordingEnabled")
+                defaults.set(0.0, forKey: "gtiRecordingStartRequestedAt")
+                defaults.set("failed", forKey: "gtiRecordingStatus")
+                defaults.set(message, forKey: "gtiRecordingLastError")
+                defaults.synchronize()
+                self.showKeyboardNotice(message)
+            }
             let lastVideoFrameAt = defaults.double(forKey: "gtiBroadcastLastVideoFrameAt")
             let videoLive = broadcastStatus == "broadcasting" && lastVideoFrameAt > 0 && now - lastVideoFrameAt < 8
-            let videoUIState = "\(videoEnabled)|\(videoLive)"
+            let recordingStatus = defaults.string(forKey: "gtiRecordingStatus") ?? "waiting"
+            let recordingError = defaults.string(forKey: "gtiRecordingLastError") ?? ""
+            let videoUIState = "\(defaults.bool(forKey: "gtiVideoRecordingEnabled"))|\(videoLive)|\(recordingStatus)|\(recordingError)"
             if videoUIState != self.lastVideoRecordingUIState {
                 self.lastVideoRecordingUIState = videoUIState
-                self.updateVideoRecordingUI(enabled: videoEnabled, live: videoLive)
+                self.updateVideoRecordingUI(enabled: defaults.bool(forKey: "gtiVideoRecordingEnabled"), live: videoLive)
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -289,8 +328,8 @@ final class KeyboardViewController: UIInputViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
-    private func latestTrackerReportPayload(from defaults: UserDefaults, startedAt: TimeInterval) -> String {
-        guard startedAt > 0, defaults.object(forKey: "gtiTrackerNativeQueue") != nil else { return "" }
+    private func latestTrackerReportPayload(from defaults: UserDefaults) -> String {
+        guard defaults.object(forKey: "gtiTrackerNativeQueue") != nil else { return "" }
         let queue = defaults.array(forKey: "gtiTrackerNativeQueue") as? [[String: Any]] ?? []
         let now = Date().timeIntervalSince1970
         let handled = Set(
@@ -299,25 +338,40 @@ final class KeyboardViewController: UIInputViewController {
                 .compactMap { $0["hash"] as? String }
         )
         let pending = queue.filter { item in
-            guard (item["status"] as? String ?? "unanswered") == "unanswered",
-                  (item["createdAt"] as? Double ?? 0) >= startedAt else { return false }
+            guard (item["status"] as? String ?? "unanswered") == "unanswered" else { return false }
             let fingerprint = trackerFingerprint(id: item["id"] as? String ?? "", nickname: item["nickname"] as? String ?? "", text: item["text"] as? String ?? "")
             return !handled.contains(fingerprint)
         }
-        guard let next = pending.min(by: { ($0["createdAt"] as? Double ?? 0) < ($1["createdAt"] as? Double ?? 0) }),
+        guard let next = pending.min(by: {
+            let leftSkipped = ($0["skippedAt"] as? Double) ?? 0
+            let rightSkipped = ($1["skippedAt"] as? Double) ?? 0
+            if (leftSkipped > 0) != (rightSkipped > 0) { return leftSkipped == 0 }
+            return ($0["createdAt"] as? Double ?? 0) < ($1["createdAt"] as? Double ?? 0)
+        }),
               let data = try? JSONSerialization.data(withJSONObject: next),
               let json = String(data: data, encoding: .utf8) else { return "" }
         return json
     }
 
     private func updateVideoRecordingUI(enabled: Bool, live: Bool) {
-        videoRecordingButton?.setTitle(enabled ? "■ СТОП ВИДЕО" : "🎥 ВИДЕО REC", for: .normal)
+        let recordingStatus = UserDefaults(suiteName: appGroup)?.string(forKey: "gtiRecordingStatus") ?? "waiting"
+        let recordingError = UserDefaults(suiteName: appGroup)?.string(forKey: "gtiRecordingLastError") ?? ""
+        let isRecording = enabled && recordingStatus == "recording"
+        videoRecordingButton?.setTitle(isRecording ? "■ СТОП ВИДЕО" : enabled ? "🎥 REC…" : "🎥 ВИДЕО REC", for: .normal)
         videoRecordingButton?.backgroundColor = enabled
             ? UIColor(red: 0.55, green: 0.08, blue: 0.12, alpha: 1)
             : UIColor(red: 0.02, green: 0.27, blue: 0.56, alpha: 1)
-        videoRecordingStatusLabel?.text = enabled
-            ? (live ? "Видеозапись включена" : "Включено · нажми значок экрана")
-            : "Видео выключено"
+        if isRecording {
+            videoRecordingStatusLabel?.text = live ? "Видеозапись включена" : "Нет свежих кадров ReplayKit"
+        } else if enabled {
+            videoRecordingStatusLabel?.text = live ? "Ожидание кадров ReplayKit…" : "Подтверди трансляцию в iOS"
+        } else if recordingStatus == "stopping" {
+            videoRecordingStatusLabel?.text = "Остановка записи…"
+        } else if recordingStatus == "failed", !recordingError.isEmpty {
+            videoRecordingStatusLabel?.text = String(recordingError.prefix(80))
+        } else {
+            videoRecordingStatusLabel?.text = "Видео выключено"
+        }
         videoRecordingStatusLabel?.textColor = enabled
             ? UIColor(red: 0.45, green: 1, blue: 0.70, alpha: 1)
             : UIColor(white: 0.78, alpha: 1)
@@ -332,6 +386,7 @@ final class KeyboardViewController: UIInputViewController {
         let enabled = !defaults.bool(forKey: "gtiVideoRecordingEnabled")
         defaults.set(enabled, forKey: "gtiVideoRecordingEnabled")
         defaults.set(enabled ? "starting" : "stopping", forKey: "gtiRecordingStatus")
+        defaults.set(enabled ? Date().timeIntervalSince1970 : 0.0, forKey: "gtiRecordingStartRequestedAt")
         let status = defaults.string(forKey: "gtiBroadcastStatus") ?? "waiting"
         let lastFrame = defaults.double(forKey: "gtiBroadcastLastVideoFrameAt")
         let live = status == "broadcasting" && Date().timeIntervalSince1970 - lastFrame < 8
@@ -346,6 +401,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let picker = broadcastPickerView,
                   triggerBroadcastPicker(in: picker) else {
                 defaults.set(false, forKey: "gtiVideoRecordingEnabled")
+                defaults.set(0.0, forKey: "gtiRecordingStartRequestedAt")
                 defaults.set("failed", forKey: "gtiRecordingStatus")
                 defaults.set("Не удалось открыть системный запуск записи экрана. Нажми значок трансляции рядом с кнопкой REC.", forKey: "gtiRecordingLastError")
                 defaults.synchronize()
@@ -1062,8 +1118,10 @@ final class KeyboardViewController: UIInputViewController {
         let bodyScroll = UIScrollView()
         bodyScroll.showsVerticalScrollIndicator = true
         bodyScroll.showsHorizontalScrollIndicator = false
-        bodyScroll.alwaysBounceVertical = false
-        bodyScroll.delaysContentTouches = false
+        bodyScroll.alwaysBounceVertical = true
+        bodyScroll.delaysContentTouches = true
+        bodyScroll.canCancelContentTouches = true
+        bodyScroll.decelerationRate = .fast
         bodyScroll.translatesAutoresizingMaskIntoConstraints = false
         rootStack.addArrangedSubview(bodyScroll)
 
@@ -1584,7 +1642,50 @@ final class KeyboardViewController: UIInputViewController {
         return nil
     }
 
+    private func loadTeleportMapData() -> TeleportMapData? {
+        guard let url = Bundle.main.url(
+            forResource: "teleport-coordinates",
+            withExtension: "json"
+        ) else {
+            NSLog("GTKeyboard ERROR: teleport-coordinates.json is missing from the keyboard bundle")
+            return nil
+        }
+
+        do {
+            let data = try Data(contentsOf: url)
+            let decoded = try JSONDecoder().decode(TeleportMapData.self, from: data)
+            let calibration = decoded.calibration
+            let validCoordinates = decoded.coordinates.enumerated().allSatisfy { index, coordinate in
+                coordinate.id == index + 1 &&
+                    coordinate.x.isFinite &&
+                    coordinate.y.isFinite &&
+                    coordinate.z.isFinite
+            }
+            let validCalibration = calibration.referenceImageSize > 0 &&
+                calibration.androidSourceImageSize > 0 &&
+                calibration.iosToAndroidHomography.count == 9 &&
+                calibration.androidPixelToWorld.count == 6 &&
+                calibration.iosToAndroidHomography.allSatisfy(\.isFinite) &&
+                calibration.androidPixelToWorld.allSatisfy(\.isFinite)
+
+            guard decoded.schemaVersion == 1,
+                  decoded.coordinates.count == 1891,
+                  validCoordinates,
+                  decoded.playableArea.count >= 3,
+                  validCalibration,
+                  decoded.playableArea.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else {
+                NSLog("GTKeyboard ERROR: teleport coordinate database failed validation")
+                return nil
+            }
+            return decoded
+        } catch {
+            NSLog("GTKeyboard ERROR: unable to read teleport coordinate database: %@", error.localizedDescription)
+            return nil
+        }
+    }
+
     private func buildTeleportMap(in stack: UIStackView) {
+        let hasCoordinateData = teleportMapData != nil
         stack.alignment = .center
         // Широкая область карты: изображение целиком остаётся внутри рамки.
         let mapWidth = min(max(view.bounds.width - 24, 240), 266)
@@ -1677,6 +1778,8 @@ final class KeyboardViewController: UIInputViewController {
         coordinate.text = "Коснись карты, чтобы выбрать /pos"
         if let command = selectedMapCommand {
             coordinate.text = "Координаты: " + command
+        } else if !hasCoordinateData {
+            coordinate.text = "База координат не загружена"
         }
         coordinate.textColor = .white
         coordinate.font = .systemFont(ofSize: 12, weight: .semibold)
@@ -1694,8 +1797,8 @@ final class KeyboardViewController: UIInputViewController {
         }
         insert.heightAnchor.constraint(equalToConstant: 30).isActive = true
         insert.widthAnchor.constraint(equalToConstant: mapWidth).isActive = true
-        insert.isEnabled = selectedMapCommand != nil
-        insert.alpha = selectedMapCommand == nil ? 0.5 : 1
+        insert.isEnabled = hasCoordinateData && selectedMapCommand != nil
+        insert.alpha = insert.isEnabled ? 1 : 0.5
         mapInsertButton = insert
         stack.addArrangedSubview(insert)
     }
@@ -1710,12 +1813,17 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func handleTeleportMapTap(
         _ recognizer: UITapGestureRecognizer
     ) {
-        guard let imageView = recognizer.view as? UIImageView else {
+        guard let imageView = recognizer.view as? UIImageView else { return }
+        let point = recognizer.location(in: imageView)
+        guard let data = teleportMapData else {
+            clearMapCommand(message: "База координат не загружена")
+            return
+        }
+        guard let image = imageView.image else {
+            clearMapCommand(message: "Карта не загружена")
             return
         }
 
-        let point = recognizer.location(in: imageView)
-        guard let image = imageView.image else { return }
         let imageSize = image.size
         let scale = min(imageView.bounds.width / imageSize.width, imageView.bounds.height / imageSize.height)
         let displayedSize = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
@@ -1725,78 +1833,114 @@ final class KeyboardViewController: UIInputViewController {
             width: displayedSize.width,
             height: displayedSize.height
         )
-        guard imageRect.contains(point) else { return }
-        let px = (point.x - imageRect.minX) / imageRect.width * 200
-        let py = (point.y - imageRect.minY) / imageRect.height * 200
-
-        // Координатные ориентиры используются только для расчёта /pos.
-        // Названия мест пользователю не показываются и в команду не добавляются.
-        let anchors: [
-            (
-                px: Double,
-                py: Double,
-                x: Double,
-                y: Double,
-                z: Double
-            )
-        ] = [
-            (182.0, 172.9, 2413, -1927, 33),
-            (106.7, 78.7, 160, 747, 31),
-            (106.9, 60.8, 167, 1254, 28),
-            (115.9, 57.6, 371, 1347, 21),
-            (23.4, 113.1, -2323, 56, 43),
-            (115.9, 79.3, 2283, 1386, 17),
-            (184.6, 55.7, 470, 740, 23)
-        ]
-
-        let distances = anchors.map { anchor -> Double in
-            let dx = px - anchor.px
-            let dy = py - anchor.py
-            return dx * dx + dy * dy
-        }
-
-        if let exact = distances.firstIndex(where: { $0 < 0.0001 }) {
-            let anchor = anchors[exact]
-            setMapCommand(
-                x: Int(anchor.x),
-                y: Int(anchor.y),
-                z: Int(anchor.z)
-            )
+        guard imageRect.contains(point) else {
+            clearMapCommand()
             return
         }
 
-        let weights = distances.map { 1.0 / max($0, 0.01) }
-        let total = weights.reduce(0, +)
-
-        let x = zip(anchors, weights).reduce(0.0) {
-            $0 + $1.0.x * $1.1
-        } / total
-
-        let y = zip(anchors, weights).reduce(0.0) {
-            $0 + $1.0.y * $1.1
-        } / total
-
-        let nearestIndex = distances.enumerated().min {
-            $0.element < $1.element
-        }?.offset ?? 0
-
-        let nearest = anchors[nearestIndex]
-
-        setMapCommand(
-            x: Int(x.rounded()),
-            y: Int(y.rounded()),
-            z: Int(nearest.z)
+        let referenceSize = CGFloat(data.calibration.referenceImageSize)
+        let imagePoint = CGPoint(
+            x: (point.x - imageRect.minX) / imageRect.width * referenceSize,
+            y: (point.y - imageRect.minY) / imageRect.height * referenceSize
         )
+        guard let worldPoint = teleportWorldCoordinate(for: imagePoint, calibration: data.calibration),
+              isInsidePlayableArea(worldPoint, polygon: data.playableArea),
+              let nearest = nearestTeleportCoordinate(to: worldPoint, in: data.coordinates) else {
+            clearMapCommand()
+            return
+        }
+        setMapCommand(x: nearest.x, y: nearest.y, z: nearest.z)
+    }
+
+    private func teleportWorldCoordinate(
+        for imagePoint: CGPoint,
+        calibration: TeleportMapCalibration
+    ) -> (x: Double, y: Double)? {
+        let homography = calibration.iosToAndroidHomography
+        let imageX = Double(imagePoint.x)
+        let imageY = Double(imagePoint.y)
+        let denominator = homography[6] * imageX + homography[7] * imageY + homography[8]
+        guard denominator.isFinite, abs(denominator) > 0.000001 else { return nil }
+
+        let referenceX = (homography[0] * imageX + homography[1] * imageY + homography[2]) / denominator
+        let referenceY = (homography[3] * imageX + homography[4] * imageY + homography[5]) / denominator
+        let sourceScale = calibration.androidSourceImageSize / calibration.referenceImageSize
+        let sourceX = referenceX * sourceScale
+        let sourceY = referenceY * sourceScale
+        let affine = calibration.androidPixelToWorld
+        let worldX = affine[0] * sourceX + affine[1] * sourceY + affine[2]
+        let worldY = affine[3] * sourceX + affine[4] * sourceY + affine[5]
+        guard worldX.isFinite, worldY.isFinite else { return nil }
+        return (worldX, worldY)
+    }
+
+    private func isInsidePlayableArea(
+        _ point: (x: Double, y: Double),
+        polygon: [TeleportMapBoundaryPoint]
+    ) -> Bool {
+        var isInside = false
+        var previous = polygon[polygon.count - 1]
+
+        for current in polygon {
+            let dx = current.x - previous.x
+            let dy = current.y - previous.y
+            let lengthSquared = dx * dx + dy * dy
+            let projection = (point.x - previous.x) * dx + (point.y - previous.y) * dy
+            let cross = (point.x - previous.x) * dy - (point.y - previous.y) * dx
+            if lengthSquared > 0,
+               projection >= -lengthSquared * 0.0001,
+               projection <= lengthSquared * 1.0001,
+               abs(cross) <= sqrt(lengthSquared) {
+                return true
+            }
+
+            if (current.y > point.y) != (previous.y > point.y) {
+                let crossingX = (previous.x - current.x) * (point.y - current.y) /
+                    (previous.y - current.y) + current.x
+                if point.x < crossingX {
+                    isInside.toggle()
+                }
+            }
+            previous = current
+        }
+        return isInside
+    }
+
+    private func nearestTeleportCoordinate(
+        to point: (x: Double, y: Double),
+        in coordinates: [TeleportMapCoordinate]
+    ) -> TeleportMapCoordinate? {
+        coordinates.min { lhs, rhs in
+            let leftX = lhs.x - point.x
+            let leftY = lhs.y - point.y
+            let rightX = rhs.x - point.x
+            let rightY = rhs.y - point.y
+            let leftDistance = leftX * leftX + leftY * leftY
+            let rightDistance = rightX * rightX + rightY * rightY
+            if leftDistance == rightDistance {
+                return lhs.id < rhs.id
+            }
+            return leftDistance < rightDistance
+        }
+    }
+
+    private func clearMapCommand(message: String = "Коснись карты, чтобы выбрать /pos") {
+        selectedMapCommand = nil
+        UserDefaults.standard.removeObject(forKey: "lastSelectedMapCommand")
+        mapCoordinateLabel?.text = message
+        mapInsertButton?.isEnabled = false
+        mapInsertButton?.alpha = 0.5
     }
 
     private func setMapCommand(
-        x: Int,
-        y: Int,
-        z: Int
+        x: Double,
+        y: Double,
+        z: Double
     ) {
-        selectedMapCommand = "/pos \(x) \(y) \(z)"
-        UserDefaults.standard.set(selectedMapCommand, forKey: "lastSelectedMapCommand")
-        mapCoordinateLabel?.text = "Координаты: \(selectedMapCommand!)"
+        let command = "/pos \(formatTeleportNumber(x)) \(formatTeleportNumber(y)) \(formatTeleportNumber(z))"
+        selectedMapCommand = command
+        UserDefaults.standard.set(command, forKey: "lastSelectedMapCommand")
+        mapCoordinateLabel?.text = "Координаты: \(command)"
 
         mapInsertButton?.setTitle(
             "Вставить команду /pos",
@@ -1805,6 +1949,20 @@ final class KeyboardViewController: UIInputViewController {
 
         mapInsertButton?.isEnabled = true
         mapInsertButton?.alpha = 1
+    }
+
+    private func formatTeleportNumber(_ value: Double) -> String {
+        if value.rounded() == value {
+            return String(Int64(value))
+        }
+        var formatted = String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value)
+        while formatted.last == "0" {
+            formatted.removeLast()
+        }
+        if formatted.last == "." {
+            formatted.removeLast()
+        }
+        return formatted
     }
 
     private func makeTrackerKey(

@@ -5,8 +5,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const root = process.cwd();
-const source = path.join(root, "assets", "GTIphoneXTools-Christmas-AppIcon.svg");
-const rasterSource = path.join(root, ".gti-christmas-app-icon.png");
+const source = path.join(root, "assets", "GTIphoneXTools-AppIcon.png");
 const appIconSet = path.join(
   root,
   "ios",
@@ -39,34 +38,19 @@ const iconSizes = [
 ];
 
 if (!fs.existsSync(source)) {
-  throw new Error(`Christmas app icon source not found: ${source}`);
+  throw new Error(`App icon source image not found: ${source}`);
 }
 
-// Render the committed SVG through macOS AppKit before resizing all iOS icon slots.
-const swiftRenderer = `
-import AppKit
-import Foundation
-let source = ProcessInfo.processInfo.environment["GTI_ICON_SOURCE"]!
-let destination = ProcessInfo.processInfo.environment["GTI_ICON_DESTINATION"]!
-guard let image = NSImage(contentsOfFile: source) else {
-    fatalError("Unable to load Christmas SVG app icon")
-}
-var rect = CGRect(origin: .zero, size: image.size)
-guard let cgImage = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
-    fatalError("Unable to rasterize Christmas SVG app icon")
-}
-let bitmap = NSBitmapImageRep(cgImage: cgImage)
-guard let png = bitmap.representation(using: .png, properties: [:]) else {
-    fatalError("Unable to encode Christmas app icon as PNG")
-}
-try png.write(to: URL(fileURLWithPath: destination), options: .atomic)
-`;
-const rendered = spawnSync("swift", ["-e", swiftRenderer], {
-  encoding: "utf8",
-  env: { ...process.env, GTI_ICON_SOURCE: source, GTI_ICON_DESTINATION: rasterSource }
+const dimensions = spawnSync("sips", ["-g", "pixelWidth", "-g", "pixelHeight", source], {
+  encoding: "utf8"
 });
-if (rendered.error || rendered.status !== 0 || !fs.existsSync(rasterSource) || fs.statSync(rasterSource).size === 0) {
-  throw new Error(`Unable to render Christmas SVG app icon: ${rendered.stderr || rendered.error?.message || "unknown Swift error"}`);
+if (dimensions.error || dimensions.status !== 0) {
+  throw new Error(`Unable to read app icon dimensions: ${dimensions.stderr || dimensions.error?.message || "unknown sips error"}`);
+}
+const width = Number(dimensions.stdout.match(/pixelWidth:\s*(\d+)/)?.[1]);
+const height = Number(dimensions.stdout.match(/pixelHeight:\s*(\d+)/)?.[1]);
+if (!Number.isInteger(width) || width < 1024 || width !== height) {
+  throw new Error(`App icon must be a square image at least 1024px wide; got ${width}x${height}.`);
 }
 
 if (!fs.existsSync(path.join(root, "ios", "App", "App.xcodeproj"))) {
@@ -74,12 +58,16 @@ if (!fs.existsSync(path.join(root, "ios", "App", "App.xcodeproj"))) {
 }
 
 fs.mkdirSync(appIconSet, { recursive: true });
+const manifestPath = path.join(appIconSet, "Contents.json");
+const previousManifest = fs.existsSync(manifestPath)
+  ? JSON.parse(fs.readFileSync(manifestPath, "utf8"))
+  : { images: [] };
 
 const images = iconSizes.map(([idiom, size, scale, pixels]) => {
   const filename = `${generatedPrefix}${idiom}-${size.replaceAll(".", "_")}-${scale}.png`;
   const result = spawnSync(
     "sips",
-    ["-s", "format", "png", "-z", String(pixels), String(pixels), rasterSource, "--out", path.join(appIconSet, filename)],
+    ["-s", "format", "png", "-z", String(pixels), String(pixels), source, "--out", path.join(appIconSet, filename)],
     { encoding: "utf8" }
   );
 
@@ -95,26 +83,39 @@ const images = iconSizes.map(([idiom, size, scale, pixels]) => {
   if (!fs.existsSync(output) || fs.statSync(output).size === 0) {
     throw new Error(`iOS app icon output is missing or empty: ${output}`);
   }
+  const outputDimensions = spawnSync("sips", ["-g", "pixelWidth", "-g", "pixelHeight", output], {
+    encoding: "utf8"
+  });
+  const outputWidth = Number(outputDimensions.stdout?.match(/pixelWidth:\s*(\d+)/)?.[1]);
+  const outputHeight = Number(outputDimensions.stdout?.match(/pixelHeight:\s*(\d+)/)?.[1]);
+  if (outputDimensions.error || outputDimensions.status !== 0 ||
+      outputWidth !== pixels || outputHeight !== pixels) {
+    throw new Error(`Generated app icon has incorrect dimensions: ${output}`);
+  }
 
   return { filename, idiom, size, scale };
 });
 
 fs.writeFileSync(
-  path.join(appIconSet, "Contents.json"),
+  manifestPath,
   `${JSON.stringify({ images, info: { author: "xcode", version: 1 } }, null, 2)}\n`
 );
 
+const currentFiles = new Set(images.map((image) => image.filename));
+for (const filename of (previousManifest.images || []).map((image) => image.filename)) {
+  if (filename && filename.startsWith(generatedPrefix) && !currentFiles.has(filename)) {
+    fs.rmSync(path.join(appIconSet, filename), { force: true });
+  }
+}
 
 const requiredIcon = path.join(appIconSet, `${generatedPrefix}ios-marketing-1024x1024-1x.png`);
 if (!fs.existsSync(requiredIcon) || fs.statSync(requiredIcon).size === 0) {
   throw new Error("The 1024px App Store icon was not generated.");
 }
-const manifestPath = path.join(appIconSet, "Contents.json");
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 if (manifest.images.length !== iconSizes.length ||
     !manifest.images.some((image) => image.filename === path.basename(requiredIcon))) {
   throw new Error("The iOS AppIcon manifest is incomplete.");
 }
 
-fs.rmSync(rasterSource, { force: true });
 console.log(`Installed and verified ${images.length} iOS app icon sizes from ${source}`);

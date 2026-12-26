@@ -171,7 +171,12 @@ public class SharedCommandsPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
         defaults.set(queue, forKey: "gtiTrackerNativeQueue")
-        let pending = queue.filter { ($0["status"] as? String ?? "unanswered") == "unanswered" }.sorted { ($0["createdAt"] as? Double ?? 0) < ($1["createdAt"] as? Double ?? 0) }
+        let pending = queue.filter { ($0["status"] as? String ?? "unanswered") == "unanswered" }.sorted {
+            let leftSkipped = ($0["skippedAt"] as? Double) ?? 0
+            let rightSkipped = ($1["skippedAt"] as? Double) ?? 0
+            if (leftSkipped > 0) != (rightSkipped > 0) { return leftSkipped == 0 }
+            return ($0["createdAt"] as? Double ?? 0) < ($1["createdAt"] as? Double ?? 0)
+        }
         if let next = pending.first, let data = try? JSONSerialization.data(withJSONObject: next), let json = String(data: data, encoding: .utf8) {
             defaults.set(json, forKey: "gtiTrackerActiveReport")
             defaults.set(json, forKey: "trackerReport")
@@ -263,6 +268,17 @@ public class SharedCommandsPlugin: CAPPlugin, CAPBridgedPlugin {
         let lastVideoFrameAt = defaults.double(forKey: "gtiBroadcastLastVideoFrameAt")
         let lastFrameAt = defaults.double(forKey: "gtiBroadcastLastFrameAt")
         let now = Date().timeIntervalSince1970
+        let recordingRequestedAt = defaults.double(forKey: "gtiRecordingStartRequestedAt")
+        if defaults.bool(forKey: "gtiVideoRecordingEnabled"),
+           recordingRequestedAt > 0,
+           now - recordingRequestedAt >= 45 {
+            let message = "Трансляция не запущена. Запусти GT Screen Tracker и подтверди системный запрос iOS; REC остановлен."
+            defaults.set(false, forKey: "gtiVideoRecordingEnabled")
+            defaults.set(0.0, forKey: "gtiRecordingStartRequestedAt")
+            defaults.set("failed", forKey: "gtiRecordingStatus")
+            defaults.set(message, forKey: "gtiRecordingLastError")
+            defaults.synchronize()
+        }
         let videoHeartbeatFresh = lastVideoFrameAt > 0 && now - lastVideoFrameAt < 8
         let trackerHeartbeatFresh = lastFrameAt > 0 && now - lastFrameAt < 8
         let trackerHeartbeatRequired = defaults.bool(forKey: "gtiTrackerEnabled")
@@ -426,12 +442,13 @@ public class SharedCommandsPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["saved": true, "enabled": enabled, "trackerStartedAt": defaults.double(forKey: "trackerStartedAt"), "unchanged": true])
             return
         }
-        // Quiesce OCR before clearing so ReplayKit cannot repopulate the queue
-        // between the clear and the final enabled-state write.
+        // Quiesce OCR before changing state, but preserve unanswered reports
+        // and the active report payload across pause, stop, and relaunch.
         defaults.set(false, forKey: "gtiTrackerEnabled")
         defaults.set(enabled ? Date().timeIntervalSince1970 : 0.0, forKey: "trackerStartedAt")
-        defaults.set(0.0, forKey: "gtiTrackerLastReportAt")
-        clearTrackerReportPayload(defaults)
+        if enabled {
+            defaults.set(0.0, forKey: "gtiTrackerLastReportAt")
+        }
         defaults.set(enabled, forKey: "gtiTrackerEnabled")
         // Handled fingerprints and daily answer statistics are deliberately preserved.
         bumpTrackerSyncVersion(defaults)

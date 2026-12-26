@@ -8,6 +8,24 @@ assert.ok(start >= 0 && end > start, "Missing full-screen report OCR function");
 const reportSource = source.slice(start, end);
 assert.match(source, /request\.recognitionLevel = \.accurate/, "Report OCR must use accurate recognition rather than fast mode");
 assert.match(source, /request\.usesLanguageCorrection = true/, "Russian OCR language correction must be enabled");
+assert.match(reportSource, /hasReportContext/,
+  "a chat-shaped line must not be accepted outside the report UI or a report notice");
+assert.match(reportSource, /вы не ответили на репорт/,
+  "Grand Mobile's bracketed unanswered-report notice must be recognized");
+assert.match(reportSource, /\{1,4000\}/,
+  "report OCR must preserve long messages rather than cap them at 500 characters");
+assert.match(source, /entry\.confidence >= minimumConfidence/,
+  "report lines below the selected OCR confidence must not enter the queue");
+const legacySource = reportSource.match(/let legacyPattern = #"(.*?)"#/);
+assert.ok(legacySource, "Grand Mobile's wrapped report notification pattern must be active");
+const legacyPattern = legacySource[1].replace(/^\(\?is\)/, "");
+const legacyMatch = new RegExp(legacyPattern, "isu").exec(
+  "[🟢 Вы не ответили на репорт]: [Ivan_Ivanov] [523]: [Пожалуйста, помогите полностью]"
+);
+assert.ok(legacyMatch, "wrapped Grand Mobile report messages must be recognized");
+assert.equal(legacyMatch[1], "Ivan_Ivanov");
+assert.equal(legacyMatch[2], "523");
+assert.equal(legacyMatch[3], "Пожалуйста, помогите полностью");
 
 function swiftRegex(name) {
   const found = reportSource.match(new RegExp('let ' + name + ' = #"(.*?)"#'));
@@ -67,6 +85,12 @@ assert.ok(adminParser.includes("preserve /offunban; it is not an alias for /unba
 
 const broadcastStart = source.slice(source.indexOf("override func broadcastStarted"),
   source.indexOf("override func broadcastPaused"));
+assert.doesNotMatch(broadcastStart, /clearTrackerReportPayload/,
+  "a new ReplayKit session must not discard unanswered reports from the previous session");
+const broadcastFinish = source.slice(source.indexOf("override func broadcastFinished"),
+  source.indexOf("private func prepareRecordingDirectory"));
+assert.doesNotMatch(broadcastFinish, /clearTrackerReportPayload/,
+  "stopping ReplayKit must preserve unanswered reports in the App Group");
 assert.match(broadcastStart, /adminActionSeen = Set\(defaults\.array\(forKey: "gtiAdminActionSeenFingerprints"\)/,
   "Admin OCR dedupe fingerprints must be restored from App Group when the broadcast restarts");
 assert.match(broadcastStart, /adminActionBaselineReady = defaults\.bool\(forKey: "gtiAdminActionBaselineReady"\)/,

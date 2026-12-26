@@ -59,13 +59,25 @@ try {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }
 
-// The checked-in manifest is a placeholder until a successful main-branch release.
+// The checked-in manifest may be an empty placeholder or a complete published release.
 const checkedInManifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 assert.ok(checkedInManifest && typeof checkedInManifest === "object");
 assert.equal(typeof checkedInManifest.build, "number");
 assert.equal(typeof checkedInManifest.ipaUrl, "string");
 assert.equal(typeof checkedInManifest.sha256, "string");
-assert.equal(checkedInManifest.ipaUrl, "", "placeholder manifest must not point to an old IPA");
-assert.equal(checkedInManifest.sha256, "", "placeholder manifest must not advertise an old IPA checksum");
+if (checkedInManifest.ipaUrl === "") {
+  assert.equal(checkedInManifest.sha256, "", "placeholder manifest must not advertise an IPA checksum");
+  assert.equal(checkedInManifest.size, 0, "placeholder manifest must not advertise an IPA size");
+} else {
+  assert.ok(Number.isSafeInteger(checkedInManifest.build) && checkedInManifest.build > 0);
+  assert.equal(checkedInManifest.tag, `build-${checkedInManifest.build}`);
+  assert.equal(
+    checkedInManifest.ipaUrl,
+    `https://github.com/mialidwig6767-prog/GTIphoneXTools/releases/download/${checkedInManifest.tag}/GTIphoneXTools.ipa`
+  );
+  assert.match(checkedInManifest.sha256, /^[a-f0-9]{64}$/);
+  assert.ok(Number.isSafeInteger(checkedInManifest.size) && checkedInManifest.size > 0);
+  assert.ok(Number.isFinite(Date.parse(checkedInManifest.publishedAt)));
+}
 
 console.log("update release pipeline tests passed");
