@@ -53,7 +53,7 @@ try {
   assert.equal(manifest.publishedAt, "2026-12-20T00:00:00.000Z");
   assert.equal(
     manifest.ipaUrl,
-    "https://github.com/tengiskhaloyan4-dev/GTIphoneXTools/releases/download/build-42/GTIphoneXTools.ipa"
+    "https://github.com/mialidwig6767-prog/GTIphoneXTools/releases/download/build-42/GTIphoneXTools.ipa"
   );
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -65,5 +65,7 @@ assert.ok(checkedInManifest && typeof checkedInManifest === "object");
 assert.equal(typeof checkedInManifest.build, "number");
 assert.equal(typeof checkedInManifest.ipaUrl, "string");
 assert.equal(typeof checkedInManifest.sha256, "string");
+assert.equal(checkedInManifest.ipaUrl, "", "placeholder manifest must not point to an old IPA");
+assert.equal(checkedInManifest.sha256, "", "placeholder manifest must not advertise an old IPA checksum");
 
 console.log("update release pipeline tests passed");

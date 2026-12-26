@@ -5,7 +5,7 @@
 const fs = require("node:fs");
 const crypto = require("node:crypto");
 
-const REPO = process.env.GITHUB_REPOSITORY || "tengiskhaloyan4-dev/GTIphoneXTools";
+const REPO = process.env.GITHUB_REPOSITORY || "mialidwig6767-prog/GTIphoneXTools";
 
 function versionFor(build, pkg = JSON.parse(fs.readFileSync("package.json", "utf8"))) {
   const [major, minor] = String(pkg.version || "1.0.0").split(".");
