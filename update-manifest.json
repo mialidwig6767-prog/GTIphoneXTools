@@ -1,10 +1,10 @@
 {
-  "version": "1.0.14",
-  "build": 14,
-  "tag": "build-14",
-  "ipaUrl": "https://github.com/mialidwig6767-prog/GTIphoneXTools/releases/download/build-14/GTIphoneXTools.ipa",
-  "sha256": "752b2004bbb743d455d53cacd13447a5daf33f8b236933adce58ac654e9887b2",
-  "size": 8719851,
-  "notes": "• fix: prevent stale IPA update manifest from old repository\n• Sync latest Discord bot runtime from source repository\n• Complete app source sync: bot runtime and dependencies\n• Transfer latest GTIphoneXTools app sources and assets\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools application files\n• Import GTIphoneXTools voice assets\n• Import GTIphoneXTools voice assets",
-  "publishedAt": "2026-12-26T07:24:46.448Z"
+  "version": "1.0.16",
+  "build": 16,
+  "tag": "build-16",
+  "ipaUrl": "https://github.com/mialidwig6767-prog/GTIphoneXTools/releases/download/build-16/GTIphoneXTools.ipa",
+  "sha256": "a63b40e43b8c0fc367e38d121c951d04dd2af5c3d1b38f7c1641d98673373056",
+  "size": 10715553,
+  "notes": "• Improve tracker, teleport map, and app icon",
+  "publishedAt": "2026-12-26T09:18:46.819Z"
 }
