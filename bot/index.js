@@ -13,7 +13,6 @@ const {
   GatewayIntentBits,
   ModalBuilder,
   PermissionsBitField,
-  Partials,
   REST,
   Routes,
   SlashCommandBuilder,
@@ -30,7 +29,6 @@ const DATA_DIR = process.env.BOT_DATA_DIR || path.join(__dirname, "data");
 const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const PENDING_FILE = path.join(DATA_DIR, "pending.json");
 const updates = require("./updates");
-const rolePanel = require("./role-panel");
 // A stale GITHUB_REPOSITORY (e.g. the old bkiki7784-ux/Tools) is remapped to the target repo.
 const GITHUB_REPO = updates.resolveRepo(process.env.GITHUB_REPOSITORY || process.env.GITHUB_REPO);
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
@@ -66,13 +64,24 @@ let config = readJson(CONFIG_FILE, { guildId: null, channelId: null, reviewerRol
 let pending = readJson(PENDING_FILE, {});
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.DirectMessages],
-  partials: [Partials.Channel]
+  intents: [GatewayIntentBits.Guilds]
 });
 
 const commands = [
-  new SlashCommandBuilder().setName("menu").setDescription("Открыть меню управления обновлениями бота").toJSON(),
-  ...rolePanel.commands
+  new SlashCommandBuilder()
+    .setName("menu")
+    .setDescription("Открыть панель управления обновлениями GTIphoneXTools")
+    .toJSON(),
+  new SlashCommandBuilder()
+    .setName("update")
+    .setDescription("Собрать новую IPA через GitHub Actions (только создатель)")
+    .addBooleanOption(option => option.setName("force").setDescription("Собрать, даже если после последнего релиза нет изменений приложения"))
+    .toJSON(),
+  new SlashCommandBuilder()
+    .setName("test_announcement")
+    .setDescription("Посмотреть тестовый вариант объявления об обновлении")
+    .addIntegerOption(option => option.setName("variant").setDescription("Номер варианта от 1 до 6").setMinValue(1).setMaxValue(6).setRequired(true))
+    .toJSON()
 ];
 
 async function registerCommands() {
@@ -444,11 +453,8 @@ client.once("ready", () => {
   setInterval(checkGitHubReleases, RELEASE_POLL_MS);
 });
 
-rolePanel.start(client);
-
 client.on("interactionCreate", async interaction => {
   try {
-    if (await rolePanel.handle(interaction, client)) return;
     if (interaction.isChatInputCommand() && interaction.commandName === "test_announcement") {
       if (!isOwner(interaction.user.id)) {
         await interaction.reply({ content: "Тестировать объявления может только владелец бота.", ephemeral: true });
