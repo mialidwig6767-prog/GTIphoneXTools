@@ -40,6 +40,8 @@ const standard = swiftRegex("reportLinePattern");
 const alternate = swiftRegex("alternateReportLinePattern");
 for (const line of [
   "Ivan_Ivanov[512] : Здравствуйте, игрок оскорбляет меня в чате",
+  "Ivan_Ivanov[512]:Здравствуйте, игрок оскорбляет меня в чате",
+  "Ivan_Ivanov[512]: Здравствуйте, игрок оскорбляет меня в чате",
   "Maks_Tita[142] : помогите",
   "Andrey_Play[638] : Меня обманули, прошу помочь!",
   "08:56 Ivan_Ivanov[512] : Здравствуйте, игрок оскорбляет меня в чате",
