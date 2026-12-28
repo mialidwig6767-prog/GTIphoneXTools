@@ -130,7 +130,8 @@ assert.equal(formA, formA,
   "Repeated OCR copies of the same normalized form must use the same dedupe identity");
 
 assert.match(source, /entries\.suffix\(40\)/, "Diagnostics must remain memory bounded");
-assert.match(source, /reportStability\.count > 80/, "Stability cache must remain memory bounded");
+assert.doesNotMatch(source, /reportStability\.count > 80|reportStability\.sorted[\s\S]{0,160}prefix\(80\)/, "A burst of reports must not lose OCR candidates to an artificial 80-item cap");
+assert.doesNotMatch(source, /pending\.prefix\(20\)|pendingCount\s*<\s*20/, "The native report queue must not have a 20-report limit");
 assert.match(source, /finishVideoRecording\(defaults: defaults, waitUntilFinished: true\)/, "MP4 finalization must remain intact");
 assert.match(source, /private var recordingFinishSemaphore: DispatchSemaphore\?/,
   "MP4 finalization completion must survive repeated stop callbacks");
