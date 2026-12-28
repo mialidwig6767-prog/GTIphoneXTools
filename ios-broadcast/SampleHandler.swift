@@ -482,7 +482,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         // OCR is intentionally app-agnostic: accept the structured player-report
         // format wherever ReplayKit can see it. No report keyword or pixel color gate.
         let legacyPattern = try? NSRegularExpression(
-            pattern: #"(?is)\\[🟢\\s*Вы не ответили на репорт\\]\\s*:\\s*\\[([^\\]]+)\\]\\s*\\[(\\d{1,12})\\]\\s*:\\s*\\[([^\\]]{1,4000})\\]"#,
+            pattern: #"(?is)\[🟢\s*Вы не ответили на репорт\]\s*:\s*\[([^\]]+)\]\s*\[(\d{1,12})\]\s*:\s*\[([^\]]{1,4000})\]"#,
             options: []
         )
         var candidates: [(text: String, confidence: Double)] = []
@@ -491,8 +491,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let line = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty else { continue }
             // Admin forms are handled by detectAdminActions and must not enter the player report queue.
-            guard line.range(of: #"^\\s*<ADM>\\b"#, options: [.regularExpression, .caseInsensitive]) == nil else {
-                recordTrackerDiagnostic(defaults, "Пропущена строка <ADM>, она обрабатывается отдельно: \\(line)")
+            guard line.range(of: #"^\s*<ADM>\b"#, options: [.regularExpression, .caseInsensitive]) == nil else {
+                recordTrackerDiagnostic(defaults, "Пропущена строка <ADM>, она обрабатывается отдельно: \(line)")
                 continue
             }
             let confidence = Double(candidate.confidence)
@@ -502,12 +502,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
                let nickRange = Range(match.range(at: 1), in: line),
                let idRange = Range(match.range(at: 2), in: line),
                let bodyRange = Range(match.range(at: 3), in: line) {
-                let normalized = "\\(line[nickRange])[\\(line[idRange])]: \\(line[bodyRange])"
+                let normalized = "\(line[nickRange])[\(line[idRange])]: \(line[bodyRange])"
                 candidates.append((normalized, confidence))
             }
         }
         guard !candidates.isEmpty else { return }
-        let text = candidates.map { $0.text }.joined(separator: "\\n")
+        let text = candidates.map { $0.text }.joined(separator: "\n")
         let confidences = candidates.map { $0.confidence }
         let averageConfidence = confidences.reduce(0, +) / Double(confidences.count)
         detectReports(
