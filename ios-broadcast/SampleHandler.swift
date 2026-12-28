@@ -479,16 +479,32 @@ final class SampleHandler: RPBroadcastSampleHandler {
     // the same Nickname[ID]: message structure may appear in WhatsApp, ChatGPT,
     // or another visible app while the user has explicitly enabled screen broadcast.
     private func detectColorValidatedReports(_ observations: [VNRecognizedTextObservation], pixelBuffer: CVPixelBuffer, defaults: UserDefaults, capturedAt: TimeInterval) {
-        let candidates = observations.compactMap { observation -> (text: String, confidence: Double)? in
-            guard let candidate = observation.topCandidates(1).first else { return nil }
+        // OCR is intentionally app-agnostic: accept the structured player-report
+        // format wherever ReplayKit can see it. No report keyword or pixel color gate.
+        let legacyPattern = try? NSRegularExpression(
+            pattern: #"(?is)\\[🟢\\s*Вы не ответили на репорт\\]\\s*:\\s*\\[([^\\]]+)\\]\\s*\\[(\\d{1,12})\\]\\s*:\\s*\\[([^\\]]{1,4000})\\]"#,
+            options: []
+        )
+        var candidates: [(text: String, confidence: Double)] = []
+        for observation in observations {
+            guard let candidate = observation.topCandidates(1).first else { continue }
             let line = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !line.isEmpty else { return nil }
+            guard !line.isEmpty else { continue }
             // Admin forms are handled by detectAdminActions and must not enter the player report queue.
             guard line.range(of: #"^\\s*<ADM>\\b"#, options: [.regularExpression, .caseInsensitive]) == nil else {
                 recordTrackerDiagnostic(defaults, "Пропущена строка <ADM>, она обрабатывается отдельно: \\(line)")
-                return nil
+                continue
             }
-            return (line, Double(candidate.confidence))
+            let confidence = Double(candidate.confidence)
+            candidates.append((line, confidence))
+            if let legacyPattern,
+               let match = legacyPattern.firstMatch(in: line, range: NSRange(line.startIndex..<line.endIndex, in: line)),
+               let nickRange = Range(match.range(at: 1), in: line),
+               let idRange = Range(match.range(at: 2), in: line),
+               let bodyRange = Range(match.range(at: 3), in: line) {
+                let normalized = "\\(line[nickRange])[\\(line[idRange])]: \\(line[bodyRange])"
+                candidates.append((normalized, confidence))
+            }
         }
         guard !candidates.isEmpty else { return }
         let text = candidates.map { $0.text }.joined(separator: "\\n")
