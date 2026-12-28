@@ -111,7 +111,7 @@ assert.equal(core.isPunishmentInquiry("Здравствуйте, проверь�
 assert.equal(core.isPunishmentInquiry("есть ли у меня наказание?"), true);
 assert.equal(core.isPunishmentInquiry("Здравствуйте, помогите с телепортом"), false);
 const ordinaryLine = core.parseReportText("[18:28] Player_Two[524] Обычное сообщение без репорта");
-assert.ok(ordinaryLine, "ordinary message can match text structure but still needs color evidence");
+assert.ok(ordinaryLine, "a visible line with the required structure is parsed regardless of wording or color");
 assert.equal(core.passesColorGate(0.00, 0.00), false,
   "ordinary white/other-color chat is rejected by the color gate");
 assert.equal(core.passesColorGate(0.31, 0.00), false,
