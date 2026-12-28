@@ -4,8 +4,8 @@
  */
 "use strict";
 
-// Game chat format: [HH:MM[:SS]] Nickname[ID] Text. Live OCR applies
-// report-screen context and confidence checks before accepting this structure.
+// A visible report is recognized by Nickname[ID]: text structure alone.
+// Color and report-keyword checks are not acceptance requirements.
 const GAME_REPORT_LINE_PATTERN = /^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\[(\d{1,12})\](?:\s*:\s*|\s+)(.{1,4000}?)\s*$/u;
 
 function parseReportTexts(text) {
