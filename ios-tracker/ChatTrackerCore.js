@@ -6,7 +6,7 @@
 
 // Game chat format: [HH:MM[:SS]] Nickname[ID] Text. Live OCR applies
 // report-screen context and confidence checks before accepting this structure.
-const GAME_REPORT_LINE_PATTERN = /^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\[(\d{1,12})\]\s*:?\s+(.{1,4000}?)\s*$/u;
+const GAME_REPORT_LINE_PATTERN = /^\\s*(?:\\[?(\\d{1,2}:\\d{2}(?::\\d{2})?)\\]?\\s+)?([\\p{L}\\p{N}_.-]{1,32})\\[(\\d{1,12})\\](?:\\s*:\\s*|\\s+)(.{1,4000}?)\\s*$/u;
 
 function parseReportTexts(text) {
   const lines = String(text || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
