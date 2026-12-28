@@ -773,15 +773,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             reportStabilityTimers.removeValue(forKey: key)
             reportStability.removeValue(forKey: key)
         }
-        if reportStability.count > 80 {
-            let keep = reportStability.sorted { $0.value.stableSince > $1.value.stableSince }.prefix(80)
-            let keepKeys = Set(keep.map { $0.key })
-            for key in reportStability.keys where !keepKeys.contains(key) {
-                reportStabilityTimers[key]?.cancel()
-                reportStabilityTimers.removeValue(forKey: key)
-            }
-            reportStability = Dictionary(uniqueKeysWithValues: keep.map { ($0.key, $0.value) })
-        }
+        // Keep every simultaneous OCR candidate; busy chats can show far more than 80 reports before the 0.75 s confirmation window expires.
         guard !stableReports.isEmpty else { return }
         parsedReports = stableReports
         let now = Date().timeIntervalSince1970
