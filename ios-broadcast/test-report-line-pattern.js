@@ -8,15 +8,15 @@ assert.ok(start >= 0 && end > start, "Missing full-screen report OCR function");
 const reportSource = source.slice(start, end);
 assert.match(source, /request\.recognitionLevel = \.accurate/, "Report OCR must use accurate recognition rather than fast mode");
 assert.match(source, /request\.usesLanguageCorrection = true/, "Russian OCR language correction must be enabled");
-assert.match(reportSource, /hasReportContext/,
-  "a chat-shaped line must not be accepted outside the report UI or a report notice");
+assert.doesNotMatch(reportSource, /hasReportContext|containsReportMarker/,
+  "universal structured reports must not depend on report-context keywords");
 assert.match(reportSource, /вы не ответили на репорт/,
   "Grand Mobile's bracketed unanswered-report notice must be recognized");
 assert.match(reportSource, /\{1,4000\}/,
   "report OCR must preserve long messages rather than cap them at 500 characters");
 assert.match(source, /entry\.confidence >= minimumConfidence/,
   "report lines below the selected OCR confidence must not enter the queue");
-const legacySource = reportSource.match(/let legacyPattern = #"(.*?)"#/);
+const legacySource = reportSource.match(/pattern: #"(.*?)"#/);
 assert.ok(legacySource, "Grand Mobile's wrapped report notification pattern must be active");
 const legacyPattern = legacySource[1].replace(/^\(\?is\)/, "");
 const legacyMatch = new RegExp(legacyPattern, "isu").exec(
@@ -32,8 +32,8 @@ function swiftRegex(name) {
   assert.ok(found, "Missing Swift regex: " + name);
   return new RegExp(found[1], "u");
 }
-const standard = swiftRegex("pattern");
-const alternate = swiftRegex("alternatePattern");
+const standard = swiftRegex("reportLinePattern");
+const alternate = swiftRegex("alternateReportLinePattern");
 for (const line of [
   "Ivan_Ivanov[512] : Здравствуйте, игрок оскорбляет меня в чате",
   "Maks_Tita[142] : помогите",
