@@ -707,7 +707,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let id = report["id"] as? String ?? ""
             let nickname = report["nickname"] as? String ?? ""
             let body = report["text"] as? String ?? ""
-            let identity = reportIdentity(id: id, nickname: nickname)
+            let identity = reportIdentity(id: id, nickname: nickname, text: body)
             guard !identity.isEmpty, seenIdentitiesThisFrame.insert(identity).inserted else { continue }
             if forceSingleFrame {
                 reportStabilityTimers[identity]?.cancel()
@@ -881,7 +881,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         defaults.set(recent, forKey: "gtiTrackerNotifiedReports")
     }
 
-    private func reportIdentity(id: String, nickname: String) -> String {
+    private func reportIdentity(id: String, nickname: String, text: String) -> String {
         func normalize(_ value: String) -> String {
             let compatible = value.precomposedStringWithCompatibilityMapping
                 .lowercased(with: Locale(identifier: "ru_RU"))
@@ -890,7 +890,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let cleaned = compatible.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
             return cleaned.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         }
-        return "\(id.trimmingCharacters(in: .whitespacesAndNewlines))|\(normalize(nickname))"
+        return "\(id.trimmingCharacters(in: .whitespacesAndNewlines))|\(normalize(nickname))|\(normalize(text))"
     }
 
     private func ocrTextVersionsCompatible(_ lhs: String, _ rhs: String) -> Bool {
