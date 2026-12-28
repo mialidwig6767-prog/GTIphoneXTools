@@ -74,6 +74,8 @@ assert.match(source, /hits >= 2/, "A compatible second frame must confirm immedi
 assert.match(source, /similarity >= 0\.78/, "OCR text similarity threshold must remain 78 percent");
 assert.match(source, /protectedTokens\(lhs\) != protectedTokens\(rhs\)/, "Numeric and nick tokens must be protected from fuzzy merging");
 assert.match(source, /ocrTextVersionsCompatible\(oldText, body\)/, "Queue dedupe must use protected OCR comparison");
+assert.match(source, /reportIdentity\(id: id, nickname: nickname, text: body\)/, "Distinct reports from the same player must receive separate OCR stability identities");
+assert.match(source, /normalize\(text\)/, "Report stability identity must include normalized message text");
 assert.match(source, /<ADM>/, "ADM records must remain excluded from report OCR");
 const adminParserStart = source.indexOf("private func parseAdminActionLine");
 const adminParserEnd = source.indexOf("// Preliminary HSV thresholds", adminParserStart);
