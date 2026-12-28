@@ -628,7 +628,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
 
         let reportLinePattern = try? NSRegularExpression(
-            pattern: #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\[(\d{1,12})\]\s*:?\s+(.{1,4000})\s*$"#,
+            pattern: #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\[(\d{1,12})\](?:\s*:\s*|\s+)(.{1,4000})\s*$"#,
             options: [.caseInsensitive]
         )
         let alternateReportLinePattern = try? NSRegularExpression(
