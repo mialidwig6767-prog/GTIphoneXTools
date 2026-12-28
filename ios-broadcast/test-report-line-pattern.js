@@ -28,7 +28,7 @@ assert.equal(legacyMatch[2], "523");
 assert.equal(legacyMatch[3], "Пожалуйста, помогите полностью");
 
 function swiftRegex(name) {
-  const found = reportSource.match(new RegExp('let ' + name + ' = #"(.*?)"#'));
+  const found = source.match(new RegExp('let ' + name + ' = try\\\\? NSRegularExpression\\\\(\\\\s*pattern: #"(.*?)"#', "s"));
   assert.ok(found, "Missing Swift regex: " + name);
   return new RegExp(found[1], "u");
 }
