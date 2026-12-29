@@ -1,0 +1,14 @@
+"use strict";
+const fs = require("node:fs");
+const pkg = require("../package.json");
+const source = fs.readFileSync("scripts/google-auth-entry.js", "utf8");
+const html = fs.readFileSync("index.html", "utf8");
+const workflow = fs.readFileSync(".github/workflows/build-ipa.yml", "utf8");
+const config = fs.readFileSync("scripts/configure-google-ios.js", "utf8");
+if (!pkg.dependencies["@capgo/capacitor-social-login"]?.startsWith("^7.")) throw new Error("Google native plugin must match Capacitor 7.");
+if (!pkg.devDependencies.esbuild) throw new Error("esbuild is required to bundle the native auth bridge.");
+if (!source.includes("SocialLogin.login") || !source.includes("iOSClientId") || !source.includes("iOSServerClientId")) throw new Error("Native Google Sign-In configuration is incomplete.");
+if (!html.includes('src="google-auth.js"')) throw new Error("App HTML does not load the native Google auth bridge.");
+if (!config.includes("com.googleusercontent.apps.1308266942-otl82gbe4jfoglce472aqobn0492clbt")) throw new Error("Google iOS callback URL scheme is missing.");
+if (!workflow.includes("npm run build:google-auth") || !workflow.includes("node scripts/configure-google-ios.js")) throw new Error("iOS workflow does not build/configure Google auth.");
+console.log("Google Sign-In configuration checks passed.");
