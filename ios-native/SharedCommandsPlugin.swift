@@ -56,7 +56,9 @@ public class SharedCommandsPlugin: CAPPlugin, CAPBridgedPlugin {
         return UserDefaults(suiteName: appGroupIdentifier)
     }
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),\n        CAPPluginMethod(name: "getKeyboardSetupStatus", returnType: CAPPluginReturnPromise),\n        CAPPluginMethod(name: "openAppSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getKeyboardSetupStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openAppSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveKeyboardSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveTrackerReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveTrackerQueue", returnType: CAPPluginReturnPromise),
