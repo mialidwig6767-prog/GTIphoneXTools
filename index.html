@@ -1935,14 +1935,25 @@ function showAccountLogin(){showAccountMenu()}
 function showAccountRegister(){showAccountMenu()}
 function showAccountSetup(){showAccountMenu()}
 async function finishGoogleRegistration(credential){
- const box=accountModal('Завершение регистрации','Укажи игровой никнейм и создай личный пароль. Пароль хранится на сервере в защищённом виде.');
+ const box=accountModal('Завершение регистрации','Укажи игровой никнейм, выбери роль и создай личный пароль. Google подтверждает личность, а пароль хранится на сервере в защищённом виде.');
  const nick=accountField(box,'Игровой никнейм','Например: Ivan_Ivanov');
+ const roleLabel=document.createElement('label');roleLabel.textContent='Тип аккаунта';box.appendChild(roleLabel);
+ const role=document.createElement('select');role.style.cssText='width:100%;margin:0 0 10px;padding:12px;border-radius:10px';
+ [['administrator','Администратор'],['creator','Создатель'],['developer','Разработчик']].forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;role.appendChild(option)});box.appendChild(role);
+ const codeLabel=document.createElement('label');codeLabel.textContent='Общий код доступа роли';box.appendChild(codeLabel);
+ const roleCode=document.createElement('input');roleCode.type='password';roleCode.placeholder='Введи общий код доступа';roleCode.autocomplete='off';roleCode.style.cssText='width:100%;margin:0 0 10px;padding:12px;border-radius:10px';box.appendChild(roleCode);
+ const codeHint=accountNotice(box,'Для роли «Администратор» общий код не требуется. Создатель и разработчик подтверждают право на роль отдельным кодом.');
+ const syncRole=()=>{const needs=role.value!=='administrator';codeLabel.hidden=!needs;roleCode.hidden=!needs;codeHint.hidden=!needs;};role.addEventListener('change',syncRole);syncRole();
  const password=accountField(box,'Личный пароль (не менее 12 символов)','Создай личный пароль','password');
  const repeat=accountField(box,'Повтори личный пароль','Повтори пароль','password');
  accountButtons(box,[{label:'Назад',action:showAccountMenu},{label:'Создать аккаунт',primary:true,action:async()=>{
+  if(!/^[\\p{L}\\p{N}]+_[\\p{L}\\p{N}]+$/u.test(nick.value.trim()))return accountNotice(box,'Ник должен быть в формате Ник_Фамилия.');
   if(password.value!==repeat.value)return accountNotice(box,'Пароли не совпадают.');
+  if(password.value.length<12)return accountNotice(box,'Личный пароль должен содержать не менее 12 символов.');
+  if(role.value!=='administrator'&&!roleCode.value.trim())return accountNotice(box,'Введи общий код доступа выбранной роли.');
   try{
-   const data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential,nickname:nick.value.trim(),password:password.value}});
+   const data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential,nickname:nick.value.trim(),password:password.value,role:role.value,roleCode:roleCode.value}});
+   if(!data.token)throw new Error('Сервер не вернул токен входа.');
    localStorage.setItem('gtiAuthToken',data.token);
    closeAccountModal();await loadCurrentAccount();showMessage('Регистрация через Google завершена. Добро пожаловать!');
   }catch(error){accountNotice(box,error.message||'Не удалось создать аккаунт.');}
@@ -1950,12 +1961,11 @@ async function finishGoogleRegistration(credential){
 }
 async function handleGoogleCredential(credential){
  try{
-  const data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential,nickname:'',password:''}});
+  const data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential}});
+  if(data.needsRegistration){finishGoogleRegistration(credential);return;}
+  if(!data.token)throw new Error('Сервер не вернул токен входа.');
   localStorage.setItem('gtiAuthToken',data.token);closeAccountModal();await loadCurrentAccount();showMessage('Вход через Google выполнен.');
- }catch(error){
-  if(/Игровой ник|Пароль должен/.test(error.message||'')){finishGoogleRegistration(credential);return;}
-  showMessage(error.message||'Не удалось войти через Google.');
- }
+ }catch(error){showMessage(error.message||'Не удалось войти через Google.');}
 }
 async function showAccountMenu(){
  const box=accountModal('Аккаунт GTIphoneXTools','Войди через Google или создай новый аккаунт администратора.');
@@ -2089,7 +2099,7 @@ function showCreatorDashboard(){
      if(a.avatarUrl){const img=document.createElement('img');img.src=a.avatarUrl;img.alt='Аватар';img.style.cssText='width:40px;height:40px;border-radius:50%;object-fit:cover;border:1px solid #ff315b';avatarCell.appendChild(img)}
      else{const fallback=document.createElement('span');fallback.textContent='👤';fallback.style.fontSize='27px';avatarCell.appendChild(fallback)}
      tr.appendChild(avatarCell);
-     const cells=[a.nickname||a.login||'—',a.id||'—',a.role==='creator'?'Создатель':a.role==='developer'?'Разработчик':'Игрок',a.vipActive?('Да'+(a.vipUntil?' · до '+formatFeedDate(a.vipUntil):'')):'Нет',formatFeedDate(a.createdAt)||'Нет данных'];
+     const cells=[a.nickname||a.login||'—',a.id||'—',a.role==='creator'?'Создатель':a.role==='developer'?'Разработчик':'Администратор',a.vipActive?('Да'+(a.vipUntil?' · до '+formatFeedDate(a.vipUntil):'')):'Нет',formatFeedDate(a.createdAt)||'Нет данных'];
      cells.forEach(value=>{const td=document.createElement('td');td.textContent=value;td.style.cssText='padding:9px 8px;border-bottom:1px solid #ffffff12;vertical-align:middle';tr.appendChild(td)});
      table.appendChild(tr);
     });
