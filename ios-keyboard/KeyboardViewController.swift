@@ -154,6 +154,13 @@ final class KeyboardViewController: UIInputViewController {
             inputView.backgroundColor = keyboardBackground
             inputView.isOpaque = true
         }
+        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) != nil,
+           let shared = UserDefaults(suiteName: appGroup) {
+            shared.set(true, forKey: "gtiKeyboardWasLaunched")
+            shared.set(hasFullAccess, forKey: "gtiKeyboardHasFullAccess")
+            shared.set(Date().timeIntervalSince1970, forKey: "gtiKeyboardLastSeenAt")
+            shared.synchronize()
+        }
         selectedMapCommand = UserDefaults.standard.string(forKey: "lastSelectedMapCommand")
         let defaults = UserDefaults(suiteName: appGroup)
         let savedLevel = defaults?.integer(forKey: "adminLevel") ?? 1
