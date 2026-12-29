@@ -68,7 +68,17 @@ for (const file of ["ChatTrackerCore.js", "ChatTrackerRuntime.js"]) {
     path.join(webTrackerDir, file)
   );
 }
+const googleBuild = spawnSync(process.execPath, ["scripts/build-google-auth.js"], { cwd: process.cwd(), stdio: "inherit" });
+if (googleBuild.error || (typeof googleBuild.status === "number" && googleBuild.status !== 0)) {
+  console.error(googleBuild.error?.message || "Google auth bundle build failed");
+  process.exit(googleBuild.status || 1);
+}
 runCap(["sync", "ios"]);
+const googleConfig = spawnSync(process.execPath, ["scripts/configure-google-ios.js"], { cwd: process.cwd(), stdio: "inherit" });
+if (googleConfig.error || (typeof googleConfig.status === "number" && googleConfig.status !== 0)) {
+  console.error(googleConfig.error?.message || "Google iOS configuration failed");
+  process.exit(googleConfig.status || 1);
+}
 
 const iconResult = spawnSync(process.execPath, ["scripts/install-ios-app-icon.js"], {
   cwd: process.cwd(),
