@@ -70,7 +70,7 @@ function readToken(token) {
   if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
-    if (payload.exp < Date.now()) return null;
+    if (payload.exp < Date.now() || payload.auth !== "google") return null;
     return db.users.find(u => u.id === payload.sub) || null;
   } catch { return null; }
 }
@@ -203,7 +203,7 @@ const server = http.createServer(async (req, res) => {
         existing.lastLoginAt = new Date().toISOString();
         audit(existing, "google_login", existing.id);
         save();
-        const token = sign({ sub: existing.id, exp: Date.now() + SESSION_TTL_MS });
+        const token = sign({ sub: existing.id, auth: "google", exp: Date.now() + SESSION_TTL_MS });
         return send(res, 200, { ok: true, token, user: publicUser(existing), existing: true });
       }
       if (db.users.some(u => String(u.email || "").toLowerCase() === email)) {
@@ -257,7 +257,7 @@ const server = http.createServer(async (req, res) => {
       db.users.push(created);
       audit(created, "google_account_registered", created.id, { email, role: role === "player" ? "administrator" : role });
       save();
-      const token = sign({ sub: created.id, exp: Date.now() + SESSION_TTL_MS });
+      const token = sign({ sub: created.id, auth: "google", exp: Date.now() + SESSION_TTL_MS });
       return send(res, 201, { ok: true, token, user: publicUser(created), existing: false });
     }
     if (req.method === "GET" && route === "/api/auth/registration-status") {
