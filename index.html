@@ -1730,8 +1730,8 @@ body.gti-holiday-theme .bottom-nav{border-top:1px solid #d5b45c!important;backgr
 <section id="profile" class="screen" data-design-reference="assets/design/04-profile.jpg">
  <div class="topbar"><div class="screen-title">Профиль</div></div>
  <div class="account-profile-strip" onclick="openAccount()" role="button" tabindex="0">
-  <span class="account-symbol">♙</span>
-  <div><strong id="accountProfileTitle">Аккаунт GTIphoneXTools</strong><small id="accountProfileSubtitle">Вход или регистрация</small></div>
+  <span class="account-symbol">♛</span>
+  <div><strong id="accountProfileTitle">Администратор</strong><small id="accountProfileSubtitle">Аккаунт администратора</small></div>
   <span class="account-chevron">›</span>
  </div>
  <div class="profile-box">
@@ -2859,9 +2859,7 @@ document.addEventListener('focusout',()=>{
  },120);
 });
 
-document.addEventListener('DOMContentLoaded',()=>{
- if(!gtiToken())setTimeout(showAccountLogin,250);
-});
+document.addEventListener('DOMContentLoaded',()=>{loadCurrentAccount()});
 </script>
 <script src="chat-tracker.js"></script>
 
