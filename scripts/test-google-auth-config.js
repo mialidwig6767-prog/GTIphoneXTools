@@ -23,4 +23,7 @@ if (accountApi.includes("passwordHash: user.passwordHash") || accountApi.include
 if (html.includes("/api/developer/accounts")) throw new Error("Developer UI must not request the account directory.");
 if (html.includes("Удалить аккаунт любого пользователя")) throw new Error("Developer UI must not offer account deletion.");
 if (!html.includes("Выбери тип аккаунта после подтверждения Google")) throw new Error("Role selection must happen after Google authentication.");
+for (const secretName of ["AUTH_SESSION_SECRET", "CREATOR_REGISTRATION_CODE", "DEVELOPER_REGISTRATION_CODE", "CREATOR_GOOGLE_EMAIL", "DEVELOPER_GOOGLE_EMAIL"]) {
+  if (html.includes(secretName)) throw new Error("Server-only auth setting leaked into the app bundle: " + secretName);
+}
 console.log("Google Sign-In and account security checks passed.");
