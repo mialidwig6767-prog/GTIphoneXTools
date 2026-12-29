@@ -140,6 +140,11 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "GET" && route === "/api/health") return send(res, 200, { ok: true, service: "GTIphoneXTools accounts" });
     if (req.method === "POST" && route === "/api/auth/google-register") {
+      const ip = String(req.socket.remoteAddress || "");
+      const nowMs = Date.now();
+      const recent = (registerAttempts.get(ip) || []).filter(t => nowMs - t < 600000);
+      if (recent.length >= 12) return send(res, 429, { error: "Слишком много попыток Google-входа. Попробуй позже." });
+      recent.push(nowMs); registerAttempts.set(ip, recent);
       const credential = String(body.credential || "");
       const nickname = String(body.nickname || "").trim();
       const password = String(body.password || "");
@@ -491,12 +496,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { entries: db.audit.filter(a => a.action === "failed_login").slice(0, 500) });
     }
     if (req.method === "GET" && route === "/api/developer/accounts") {
-      if (!requireRole(user, ["developer"])) return send(res, 403, { error: "Доступ только разработчику." });
-      const accounts = db.users.map(u => ({
-        id: u.id, nickname: u.nickname || null, login: u.login, avatarUrl: u.avatarUrl || null,
-        role: u.role, vipActive: activeVip(u), vipUntil: u.vipUntil || null, createdAt: u.createdAt || null
-      })).sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
-      return send(res, 200, { accounts });
+      return send(res, 403, { error: "Список аккаунтов доступен только создателю." });
     }
     if (req.method === "POST" && route.startsWith("/api/developer/accounts/") && route.endsWith("/delete")) {
       return send(res, 403, { error: "Удалять аккаунты может только создатель." });
