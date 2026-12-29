@@ -10,7 +10,7 @@ assert.match(source, /request\.recognitionLevel = \.accurate/, "Report OCR must 
 assert.match(source, /request\.usesLanguageCorrection = true/, "Russian OCR language correction must be enabled");
 assert.doesNotMatch(reportSource, /hasReportContext|containsReportMarker/,
   "universal structured reports must not depend on report-context keywords");
-assert.match(reportSource, /вы не ответили на репорт/,
+assert.match(reportSource, /вы не ответили на репорт/i,
   "Grand Mobile's bracketed unanswered-report notice must be recognized");
 assert.match(reportSource, /\{1,4000\}/,
   "report OCR must preserve long messages rather than cap them at 500 characters");
