@@ -186,7 +186,7 @@ const server = http.createServer(async (req, res) => {
       const password = String(body.password || "");
       const requestedRole = String(body.role || "administrator").toLowerCase();
       const roleCode = String(body.roleCode || "");
-      if (!credential || credential.length > 12000) return send(res, 400, { error: "Не получен Google credential. Повтори вход через Google." });
+      if (!credential || credential.length > 12000) return send(res, 400, { error: "Не получен Google ID Token. Повтори вход через Google." });
       const allowedAudiences = [
         "1308266942-p74qq8qiu8rh5i83ihvs7b5rmo0g405h.apps.googleusercontent.com",
         "1308266942-otl82gbe4jfoglce472aqobn0492clbt.apps.googleusercontent.com"
@@ -216,27 +216,37 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true, token, user: publicUser(existing), existing: true });
       }
       if (db.users.some(u => String(u.email || "").toLowerCase() === email)) {
-        return send(res, 409, { error: "Этот Google email уже связан с другим аккаунтом. Обратись к создателю для привязки Google." });
+        return send(res, 409, { error: "Этот Google email уже связан с другим аккаунтом. Обратись к создателю для безопасной привязки Google." });
       }
-      if (!nickname || !password) {
-        return send(res, 200, { ok: true, needsRegistration: true, email, googleName: String(claims.name || "").slice(0, 100) });
-      }
-      if (!/^[\p{L}\p{N}]+_[\p{L}\p{N}]+$/u.test(nickname)) return send(res, 400, { error: "Игровой ник должен быть в формате Ник_Фамилия." });
-      if (!validPassword(password)) return send(res, 400, { error: "Пароль должен содержать не менее 12 символов." });
+
       let role = "player";
-      if (requestedRole === "creator" || requestedRole === "developer") {
+      const privilegedRoleRequested = requestedRole === "creator" || requestedRole === "developer";
+      if (privilegedRoleRequested) {
+        if (!nickname || !password) {
+          return send(res, 200, { ok: true, needsRegistration: true, email, googleName: String(claims.name || "").slice(0, 100) });
+        }
         const envName = requestedRole === "creator" ? "CREATOR_REGISTRATION_CODE" : "DEVELOPER_REGISTRATION_CODE";
         const expectedCode = cleanSecret(process.env[envName]);
         if (!expectedCode) return send(res, 503, { error: "Регистрация этой роли пока не настроена создателем." });
         if (!roleCode || !safeEqual(cleanSecret(roleCode), expectedCode)) return send(res, 403, { error: "Общий код доступа для выбранной роли неверный." });
         role = requestedRole;
       } else if (requestedRole !== "administrator" && requestedRole !== "admin" && requestedRole !== "player") {
-        return send(res, 400, { error: "Выбери допустимую роль аккаунта." });
+        return send(res, 400, { error: "Выбрана недопустимая роль аккаунта." });
+      }
+
+      if (nickname && !/^[\p{L}\p{N}]+_[\p{L}\p{N}]+$/u.test(nickname)) {
+        return send(res, 400, { error: "Игровой ник должен быть в формате Ник_Фамилия." });
+      }
+      if (password && !validPassword(password)) {
+        return send(res, 400, { error: "Пароль должен содержать не менее 12 символов." });
       }
       const baseLogin = normalizeLogin(email.split("@")[0]).replace(/[^a-z0-9._-]/g, "").slice(0, 23) || "admin";
       let login = baseLogin;
       while (db.users.some(u => u.login === login)) login = baseLogin.slice(0, 23) + crypto.randomBytes(3).toString("hex");
-      const created = makeUser({ login, password, nickname, role });
+      // Для администратора Google является единственным способом подтверждения входа.
+      // Случайный пароль никогда не возвращается клиенту и не используется как способ входа.
+      const serverOnlyPassword = password || crypto.randomBytes(48).toString("base64url");
+      const created = makeUser({ login, password: serverOnlyPassword, nickname: nickname || null, role });
       created.email = email;
       created.googleSub = googleSub;
       created.onboardingComplete = true;
