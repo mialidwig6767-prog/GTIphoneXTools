@@ -185,8 +185,6 @@ const server = http.createServer(async (req, res) => {
       const nickname = String(body.nickname || "").trim();
       const password = String(body.password || "");
       if (!credential || credential.length > 12000) return send(res, 400, { error: "Не получен Google credential. Повтори вход через Google." });
-      if (!/^[\\p{L}\\p{N}]+_[\\p{L}\\p{N}]+$/u.test(nickname)) return send(res, 400, { error: "Игровой ник должен быть в формате Ник_Фамилия." });
-      if (!validPassword(password)) return send(res, 400, { error: "Пароль должен содержать не менее 12 символов." });
       const allowedAudiences = [
         "1308266942-p74qq8qiu8rh5i83ihvs7b5rmo0g405h.apps.googleusercontent.com",
         "1308266942-otl82gbe4jfoglce472aqobn0492clbt.apps.googleusercontent.com"
@@ -218,6 +216,8 @@ const server = http.createServer(async (req, res) => {
       if (db.users.some(u => String(u.email || "").toLowerCase() === email)) {
         return send(res, 409, { error: "Этот Google email уже связан с другим аккаунтом. Войди в него обычным способом или обратись к создателю." });
       }
+      if (!/^[\\p{L}\\p{N}]+_[\\p{L}\\p{N}]+$/u.test(nickname)) return send(res, 400, { error: "Игровой ник должен быть в формате Ник_Фамилия." });
+      if (!validPassword(password)) return send(res, 400, { error: "Пароль должен содержать не менее 12 символов." });
       const baseLogin = normalizeLogin(email.split("@")[0]).replace(/[^a-z0-9._-]/g, "").slice(0, 23) || "admin";
       let login = baseLogin;
       while (db.users.some(u => u.login === login)) login = baseLogin.slice(0, 23) + crypto.randomBytes(3).toString("hex");
