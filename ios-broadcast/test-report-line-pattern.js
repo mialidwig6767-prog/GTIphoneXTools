@@ -14,7 +14,7 @@ assert.match(reportSource, /вы не ответили на репорт/i,
   "Grand Mobile's bracketed unanswered-report notice must be recognized");
 assert.match(reportSource, /\{1,4000\}/,
   "report OCR must preserve long messages rather than cap them at 500 characters");
-assert.match(source, /entry\.confidence >= minimumConfidence/,
+assert.match(source, /reportConfidence >= minimumConfidence/,
   "report lines below the selected OCR confidence must not enter the queue");
 const legacySource = reportSource.match(/pattern: #"(.*?)"#/);
 assert.ok(legacySource, "Grand Mobile's wrapped report notification pattern must be active");
