@@ -22,4 +22,30 @@ if (!plist.includes(reversedClientId)) {
   fs.writeFileSync(plistPath, plist);
 }
 if (!plist.includes(reversedClientId)) throw new Error("Google iOS URL scheme was not installed.");
+const appDelegatePath = path.join(process.cwd(), "ios", "App", "App", "AppDelegate.swift");
+if (!fs.existsSync(appDelegatePath)) throw new Error("Generated iOS AppDelegate.swift was not found.");
+let appDelegate = fs.readFileSync(appDelegatePath, "utf8");
+if (!appDelegate.includes("import GoogleSignIn")) {
+  if (appDelegate.includes("import Capacitor")) appDelegate = appDelegate.replace("import Capacitor", "import Capacitor\nimport GoogleSignIn");
+  else appDelegate = "import GoogleSignIn\n" + appDelegate;
+}
+const openUrlFunction = /func application\\(_ app: UIApplication, open url: URL, options: \\[UIApplication\\.OpenURLOptionsKey: Any\\] = \\[[^\\]]*\\]\\) -> Bool \\{[\\s\\S]*?\\n\\s*\\}/;
+const openUrlReplacement = `func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+    if GIDSignIn.sharedInstance.handle(url) {
+      return true
+    }
+    return ApplicationDelegateProxy.shared.application(app, open: url, options: options)
+  }`;
+if (openUrlFunction.test(appDelegate)) {
+  appDelegate = appDelegate.replace(openUrlFunction, openUrlReplacement);
+} else {
+  const classEnd = appDelegate.lastIndexOf("}");
+  if (classEnd < 0) throw new Error("Could not locate AppDelegate class end.");
+  appDelegate = appDelegate.slice(0, classEnd) + "\n  " + openUrlReplacement.replace(/\\n/g, "\\n  ") + "\n" + appDelegate.slice(classEnd);
+}
+fs.writeFileSync(appDelegatePath, appDelegate);
+if (!appDelegate.includes("GIDSignIn.sharedInstance.handle(url)") ||
+    !appDelegate.includes("ApplicationDelegateProxy.shared.application(app, open: url, options: options)")) {
+  throw new Error("Google Sign-In URL callback forwarding was not configured.");
+}
 console.log("Configured Google Sign-In URL scheme in iOS Info.plist.");
