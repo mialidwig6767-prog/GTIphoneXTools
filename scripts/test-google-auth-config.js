@@ -10,5 +10,6 @@ if (!pkg.devDependencies.esbuild) throw new Error("esbuild is required to bundle
 if (!source.includes("SocialLogin.login") || !source.includes("iOSClientId") || !source.includes("iOSServerClientId")) throw new Error("Native Google Sign-In configuration is incomplete.");
 if (!html.includes('src="google-auth.js"')) throw new Error("App HTML does not load the native Google auth bridge.");
 if (!config.includes("com.googleusercontent.apps.1308266942-otl82gbe4jfoglce472aqobn0492clbt")) throw new Error("Google iOS callback URL scheme is missing.");
+if (!config.includes("GIDSignIn.sharedInstance.handle(url)") || !config.includes("ApplicationDelegateProxy.shared.application")) throw new Error("Google iOS URL callback forwarding is missing.");
 if (!workflow.includes("npm run build:google-auth") || !workflow.includes("node scripts/configure-google-ios.js")) throw new Error("iOS workflow does not build/configure Google auth.");
 console.log("Google Sign-In configuration checks passed.");
