@@ -2214,7 +2214,7 @@ async function showPlayerDashboard(){
 function showAccountMenu(){
  return showGoogleAccountMenu();
 }
-document.addEventListener('DOMContentLoaded',()=>{initPreferenceControls();loadCurrentAccount()});
+document.addEventListener('DOMContentLoaded',async()=>{initPreferenceControls();const account=await loadCurrentAccount();if(!account){showGoogleAccountMenu();}});
 function apiUrl(path){return GTI_API_BASE_URL?GTI_API_BASE_URL+path:null}
 function formatFeedDate(value){
  const date=new Date(value);return Number.isNaN(date.getTime())?'':date.toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'});
