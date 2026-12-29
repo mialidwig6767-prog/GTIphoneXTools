@@ -1902,7 +1902,7 @@ async function gtiRequest(path,options={}){
  if(options.auth!==false&&gtiToken())headers.Authorization='Bearer '+gtiToken();
  const response=await fetch(base,{method:options.method||'GET',headers,cache:'no-store',body:options.body===undefined?undefined:JSON.stringify(options.body)});
  const data=await response.json().catch(()=>({error:'Некорректный ответ сервера.'}));
- if(!response.ok)throw new Error(data.error||('HTTP '+response.status));return data;
+ if(!response.ok){const error=new Error(data.error||('HTTP '+response.status));error.status=response.status;throw error;}return data;
 }
 function closeAccountModal(){document.getElementById('accountModal').classList.remove('show')}
 function accountModal(title,hint){
@@ -1953,7 +1953,17 @@ async function finishGoogleRegistration(credential){
   if(password.value.length<12)return accountNotice(box,'Личный пароль должен содержать не менее 12 символов.');
   if(role.value!=='administrator'&&!roleCode.value.trim())return accountNotice(box,'Введи общий код доступа выбранной роли.');
   try{
-   const data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential,nickname:nick.value.trim(),password:password.value,role:role.value,roleCode:roleCode.value}});
+   let activeCredential=credential;
+   let data;
+   try{
+    data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential:activeCredential,nickname:nick.value.trim(),password:password.value,role:role.value,roleCode:roleCode.value}});
+   }catch(error){
+    const expired=error.status===401||/token.*expired|expired.*token|срок.*токен/i.test(String(error?.message||''));
+    if(!expired)throw error;
+    if(!window.Capacitor?.isNativePlatform?.()||!window.GTIGoogleAuth?.signIn)throw new Error('Подтверждение Google устарело. Нажми «Назад» и повтори вход через Google.');
+    activeCredential=await window.GTIGoogleAuth.signIn();
+    data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential:activeCredential,nickname:nick.value.trim(),password:password.value,role:role.value,roleCode:roleCode.value}});
+   }
    if(!data.token)throw new Error('Сервер не вернул токен входа.');
    localStorage.setItem('gtiAuthToken',data.token);
    closeAccountModal();await loadCurrentAccount();showMessage('Регистрация через Google завершена. Добро пожаловать!');
@@ -1967,7 +1977,7 @@ async function handleGoogleCredential(credential){
    data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential}});
   }catch(error){
    const expired=/token.*expired|expired.*token|срок.*токен/i.test(String(error?.message||''));
-   if(!expired||!window.Capacitor?.isNativePlatform?.()||!window.GTIGoogleAuth?.signIn)throw error;
+   if((!expired&&error.status!==401)||!window.Capacitor?.isNativePlatform?.()||!window.GTIGoogleAuth?.signIn)throw error;
    // Получаем новый ID Token, если Google успел выдать уже просроченный.
    const freshCredential=await window.GTIGoogleAuth.signIn();
    data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential:freshCredential}});
