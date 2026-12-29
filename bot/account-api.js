@@ -175,8 +175,20 @@ const server = http.createServer(async (req, res) => {
       // Safe migration: attach Google only when this verified Google email already
       // matches an email stored on the legacy account. Never claim by nickname/login.
       if (!existing) {
-        const legacyMatch = db.users.find(u => !u.googleSub && u.email &&
+        let legacyMatch = db.users.find(u => !u.googleSub && u.email &&
           String(u.email).trim().toLowerCase() === email);
+        // Privileged legacy owners can be migrated only through a server-side
+        // email allowlist. A shared role code alone can never take over an account.
+        if (!legacyMatch) {
+          const protectedRole = email === String(process.env.CREATOR_GOOGLE_EMAIL || "").trim().toLowerCase()
+            ? "creator"
+            : email === String(process.env.DEVELOPER_GOOGLE_EMAIL || "").trim().toLowerCase()
+              ? "developer" : null;
+          if (protectedRole) {
+            const candidates = db.users.filter(u => u.role === protectedRole && !u.googleSub);
+            if (candidates.length === 1) legacyMatch = candidates[0];
+          }
+        }
         if (legacyMatch) {
           legacyMatch.googleSub = googleSub;
           legacyMatch.email = email;
