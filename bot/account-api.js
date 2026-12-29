@@ -219,12 +219,20 @@ const server = http.createServer(async (req, res) => {
         return send(res, 409, { error: "Этот Google email уже связан с другим аккаунтом. Обратись к создателю для безопасной привязки Google." });
       }
 
+      // Google verification alone must NEVER create a new account.
+      // Every first-time user must complete nickname + personal password first.
+      if (!nickname || !password) {
+        return send(res, 200, {
+          ok: true,
+          needsRegistration: true,
+          email,
+          googleName: String(claims.name || "").slice(0, 100)
+        });
+      }
+
       let role = "player";
       const privilegedRoleRequested = requestedRole === "creator" || requestedRole === "developer";
       if (privilegedRoleRequested) {
-        if (!nickname || !password) {
-          return send(res, 200, { ok: true, needsRegistration: true, email, googleName: String(claims.name || "").slice(0, 100) });
-        }
         const envName = requestedRole === "creator" ? "CREATOR_REGISTRATION_CODE" : "DEVELOPER_REGISTRATION_CODE";
         const expectedCode = cleanSecret(process.env[envName]);
         if (!expectedCode) return send(res, 503, { error: "Регистрация этой роли пока не настроена создателем." });
