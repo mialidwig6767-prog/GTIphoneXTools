@@ -1902,7 +1902,7 @@ async function gtiRequest(path,options={}){
  if(options.auth!==false&&gtiToken())headers.Authorization='Bearer '+gtiToken();
  const response=await fetch(base,{method:options.method||'GET',headers,cache:'no-store',body:options.body===undefined?undefined:JSON.stringify(options.body)});
  const data=await response.json().catch(()=>({error:'Некорректный ответ сервера.'}));
- if(!response.ok){const error=new Error(data.error||('HTTP '+response.status));error.status=response.status;throw error;}return data;
+ if(!response.ok){const routeMissing=response.status===404&&String(path)==='/api/auth/google-register';const error=new Error(routeMissing?'Сервер регистрации ещё не обновлён. Попробуй позже — твои данные пока не отправлялись и аккаунт не создан.':(data.error||('HTTP '+response.status)));error.status=response.status;throw error;}return data;
 }
 function closeAccountModal(){document.getElementById('accountModal').classList.remove('show')}
 function accountModal(title,hint){
