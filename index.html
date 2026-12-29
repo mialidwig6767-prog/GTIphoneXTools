@@ -1999,19 +1999,26 @@ function applyRoleTheme(user){
  updateVipCornerBadge();
 }
 
+function accountRoleLabel(user){
+ const role=user?.role||'administrator';
+ return role==='creator'?'Создатель':role==='developer'?'Разработчик':'Администратор';
+}
 function updateAccountHome(){
  const title=document.getElementById('accountHomeTitle'),sub=document.getElementById('accountHomeSubtitle'),action=document.getElementById('accountHomeAction');if(!title)return;
- title.textContent='Администратор';sub.textContent='Аккаунт администратора GTIphoneXTools';if(action)action.textContent='АККАУНТ';
+ const role=accountRoleLabel(gtiCurrentUser),nickname=gtiCurrentUser?.nickname||role;
+ title.textContent=role;sub.textContent='Аккаунт '+role.toLowerCase()+' GTIphoneXTools · '+nickname;if(action)action.textContent='АККАУНТ';
 }
 function updateAccountProfile(){
  const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};
- set('accountProfileTitle','Администратор');set('accountProfileSubtitle','Аккаунт администратора');
- set('homePlayerNick','Администратор');set('homePlayerId','Администратор');
- set('profilePlayerNick','Администратор');set('profileAccountType','Аккаунт администратора');
- set('profilePlayerId','—');set('profileRegDate','Не требуется');
- set('profileVipStatus','Не активирован');set('profileVipBadge','Администратор');
- set('homeVipStatus','ОБЫЧНЫЙ');set('vipStatusTitle','VIP не активирован');set('vipStatusExpiry','VIP доступен отдельно.');
- for(const id of ['profileAvatar','homePlayerAvatar','accountHomeAvatar']){const el=document.getElementById(id);if(el)el.textContent='♛';}
+ const user=gtiCurrentUser,role=accountRoleLabel(user),nickname=user?.nickname||role;
+ const vip=!!user?.vipActive;
+ set('accountProfileTitle',role);set('accountProfileSubtitle','Аккаунт '+role.toLowerCase());
+ set('homePlayerNick',nickname);set('homePlayerId',user?.id||'—');
+ set('profilePlayerNick',nickname);set('profileAccountType','Аккаунт '+role.toLowerCase());
+ set('profilePlayerId',user?.id||'—');set('profileRegDate',user?.createdAt?formatFeedDate(user.createdAt):'—');
+ set('profileVipStatus',vip?'Активирован':'Не активирован');set('profileVipBadge',vip?'VIP · '+role:role);
+ set('homeVipStatus',vip?'VIP':'ОБЫЧНЫЙ');set('vipStatusTitle',vip?'VIP активирован':'VIP не активирован');set('vipStatusExpiry',user?.vipUntil?'Действует до '+formatFeedDate(user.vipUntil):'VIP доступен отдельно.');
+ for(const id of ['profileAvatar','homePlayerAvatar','accountHomeAvatar']){const el=document.getElementById(id);if(el)el.textContent=role==='creator'?'👑':role==='developer'?'🛠️':'♛';}
  window.GTIChatTracker?.refreshProfile?.();
 }
 function accountActionButton(box,label,action){
