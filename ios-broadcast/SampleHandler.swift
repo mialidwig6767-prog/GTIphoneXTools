@@ -684,17 +684,38 @@ final class SampleHandler: RPBroadcastSampleHandler {
             }
             guard !nickname.isEmpty, let numericPlayerID = Int(playerID), numericPlayerID > 0,
                   !body.isEmpty else { continue }
-            guard entry.confidence >= minimumConfidence else {
-                recordTrackerDiagnostic(defaults, "Отклонено: низкая уверенность OCR для репорта ID=\(playerID)")
+
+            // OCR may split one player's message into several observations.
+            // Append continuation lines until another report/admin header appears.
+            var reportConfidence = entry.confidence
+            while index < lineEntries.count {
+                let continuation = lineEntries[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let continuationRange = NSRange(continuation.startIndex..<continuation.endIndex, in: continuation)
+                let startsAnotherReport =
+                    reportLinePattern?.firstMatch(in: continuation, range: continuationRange) != nil ||
+                    alternateReportLinePattern?.firstMatch(in: continuation, range: continuationRange) != nil ||
+                    headerOnlyPattern?.firstMatch(in: continuation, range: continuationRange) != nil
+                let isAdminForm = continuation.range(of: #"^\s*<ADM>\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+                let isNoActiveBanner = noActiveReport?.firstMatch(in: continuation, range: continuationRange) != nil
+                if startsAnotherReport || isAdminForm || isNoActiveBanner { break }
+                let combinedBody = body + " " + continuation
+                if combinedBody.count > 4000 { break }
+                body = combinedBody
+                reportConfidence = min(reportConfidence, lineEntries[index].confidence)
+                index += 1
+            }
+
+            guard reportConfidence >= minimumConfidence else {
+                recordTrackerDiagnostic(defaults, "Отклонено: низкая уверенность OCR для репорта ID=\\(playerID)")
                 continue
             }
             parsedReports.append([
                 "nickname": nickname,
                 "id": playerID,
-                "text": body,
+                "text": body.trimmingCharacters(in: .whitespacesAndNewlines),
                 "createdAt": capturedAt + Double(parsedReports.count) * 0.0001,
                 "frameOrder": parsedReports.count,
-                "confidence": entry.confidence
+                "confidence": reportConfidence
             ])
         }
 
