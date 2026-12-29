@@ -1947,7 +1947,7 @@ async function finishGoogleRegistration(credential){
  const password=accountField(box,'Личный пароль (не менее 12 символов)','Создай личный пароль','password');
  const repeat=accountField(box,'Повтори личный пароль','Повтори пароль','password');
  accountButtons(box,[{label:'Назад',action:showAccountMenu},{label:'Создать аккаунт',primary:true,action:async()=>{
-  if(!/^[\\p{L}\\p{N}]+_[\\p{L}\\p{N}]+$/u.test(nick.value.trim()))return accountNotice(box,'Ник должен быть в формате Ник_Фамилия.');
+  if(!/^[\p{L}\p{N}]+_[\p{L}\p{N}]+$/u.test(nick.value.trim()))return accountNotice(box,'Ник должен быть в формате Ник_Фамилия.');
   if(password.value!==repeat.value)return accountNotice(box,'Пароли не совпадают.');
   if(password.value.length<12)return accountNotice(box,'Личный пароль должен содержать не менее 12 символов.');
   if(role.value!=='administrator'&&!roleCode.value.trim())return accountNotice(box,'Введи общий код доступа выбранной роли.');
