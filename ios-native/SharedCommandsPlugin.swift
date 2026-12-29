@@ -56,7 +56,7 @@ public class SharedCommandsPlugin: CAPPlugin, CAPBridgedPlugin {
         return UserDefaults(suiteName: appGroupIdentifier)
     }
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),\n        CAPPluginMethod(name: "getKeyboardSetupStatus", returnType: CAPPluginReturnPromise),\n        CAPPluginMethod(name: "openAppSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveKeyboardSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveTrackerReport", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveTrackerQueue", returnType: CAPPluginReturnPromise),
@@ -79,6 +79,31 @@ public class SharedCommandsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "downloadUpdate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "shareUpdate", returnType: CAPPluginReturnPromise)
     ]
+
+    @objc func getKeyboardSetupStatus(_ call: CAPPluginCall) {
+        guard let defaults = sharedDefaults() else {
+            call.resolve(["keyboardSeen": false, "hasFullAccess": false, "lastSeenAt": 0.0])
+            return
+        }
+        call.resolve([
+            "keyboardSeen": defaults.bool(forKey: "gtiKeyboardWasLaunched"),
+            "hasFullAccess": defaults.bool(forKey: "gtiKeyboardHasFullAccess"),
+            "lastSeenAt": defaults.double(forKey: "gtiKeyboardLastSeenAt")
+        ])
+    }
+
+    @objc func openAppSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let url = URL(string: UIApplication.openSettingsURLString) else {
+                call.reject("Не удалось сформировать ссылку на настройки iPhone")
+                return
+            }
+            UIApplication.shared.open(url, options: [:]) { opened in
+                if opened { call.resolve(["opened": true]) }
+                else { call.reject("iOS не смог открыть настройки приложения") }
+            }
+        }
+    }
 
     @objc func saveTrackerReport(_ call: CAPPluginCall) {
         let json = call.getString("json") ?? "{}"
