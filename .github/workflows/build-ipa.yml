@@ -66,6 +66,9 @@ jobs:
       - name: Validate inline app JavaScript
         run: node scripts/check-inline-js.js
 
+      - name: Test Google Sign-In configuration
+        run: npm run test:google-auth
+
       - name: Validate local iOS build script
         run: node --check scripts/build-ios.js
 
@@ -124,10 +127,14 @@ jobs:
           cp ios-keyboard/teleport-coordinates.json www/ios-keyboard/teleport-coordinates.json
           test -s www/ios-keyboard/teleport-coordinates.json
 
+      - name: Build native Google Sign-In bridge
+        run: npm run build:google-auth
+
       - name: Create iOS project
         run: |
           npx cap add ios
           npx cap sync ios
+          node scripts/configure-google-ios.js
 
       - name: Install app icon
         run: |
