@@ -19,4 +19,7 @@ if (!accountApi.includes("CREATOR_GOOGLE_EMAIL") || !accountApi.includes("DEVELO
 if (!accountApi.includes("Удалять аккаунты может только создатель.") || !accountApi.includes('route.startsWith("/api/creator/accounts/")')) throw new Error("Only the creator may delete accounts.");
 if (!accountApi.includes("Список аккаунтов доступен только создателю.")) throw new Error("Developer account directory must be private.");
 if (accountApi.includes("passwordHash: user.passwordHash") || accountApi.includes("salt: user.salt")) throw new Error("Password hashes must never be exposed in public user data.");
+if (html.includes("/api/developer/accounts")) throw new Error("Developer UI must not request the account directory.");
+if (html.includes("Удалить аккаунт любого пользователя")) throw new Error("Developer UI must not offer account deletion.");
+if (!html.includes("Выбери тип аккаунта после подтверждения Google")) throw new Error("Role selection must happen after Google authentication.");
 console.log("Google Sign-In and account security checks passed.");
