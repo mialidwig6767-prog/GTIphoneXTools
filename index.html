@@ -1967,7 +1967,7 @@ async function handleGoogleCredential(credential){
   localStorage.setItem('gtiAuthToken',data.token);closeAccountModal();await loadCurrentAccount();showMessage('Вход через Google выполнен.');
  }catch(error){showMessage(error.message||'Не удалось войти через Google.');}
 }
-async function showAccountMenu(){
+async function showGoogleAccountMenu(){
  const box=accountModal('Аккаунт GTIphoneXTools','Войди через Google или создай новый аккаунт администратора.');
  accountNotice(box,'Google-аккаунт используется для подтверждения личности. Игровой никнейм и личный пароль задаются отдельно.');
  const googleHost=document.createElement('div');googleHost.id='gtiGoogleButton';googleHost.style.cssText='display:flex;justify-content:center;min-height:44px;margin:12px 0';box.appendChild(googleHost);
@@ -2180,9 +2180,7 @@ async function showPlayerDashboard(){
  accountActionButton(box,'🆘 Восстановление аккаунта',()=>{const root=accountModal('Восстановление аккаунта','Для запроса укажи игровой ник и ID.');const nick=accountField(root,'Игровой ник',u.nickname||'Ник_Фамилия');const idField=accountField(root,'ID аккаунта',u.id);const note=accountField(root,'Комментарий','Необязательно');accountActionButton(root,'Отправить запрос',async()=>{try{await gtiRequest('/api/recovery/request',{method:'POST',auth:false,body:{nickname:nick.value,accountId:idField.value,note:note.value}});showMessage('Запрос отправлен создателю.')}catch(e){showMessage(e.message)}})});
 }
 function showAccountMenu(){
- const box=accountModal('Аккаунт администратора','Регистрация и вход отключены. Приложение работает без личного логина и пароля.');
- accountNotice(box,'Тип аккаунта: Администратор');
- accountButtons(box,[{label:'Закрыть',primary:true,action:closeAccountModal}]);
+ return showGoogleAccountMenu();
 }
 document.addEventListener('DOMContentLoaded',()=>{initPreferenceControls();loadCurrentAccount()});
 function apiUrl(path){return GTI_API_BASE_URL?GTI_API_BASE_URL+path:null}
