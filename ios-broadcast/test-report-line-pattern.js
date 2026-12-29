@@ -58,8 +58,8 @@ assert.ok(alternateMatch, "Alternate report format must remain supported");
 assert.equal(alternateMatch[2], "Emery_Stalheim");
 assert.equal(alternateMatch[3], "515");
 
-assert.match(source, /let gap = previousBox\.minY - box\.maxY/, "Wrapped lines must use OCR geometry");
-assert.match(source, /acceptedLines\[acceptedLines\.count - 1\] \+= " " \+ line/, "Wrapped text must be appended");
+assert.match(source, /while index < lineEntries\.count[\s\S]*?startsAnotherReport[\s\S]*?body = combinedBody/, "Multiline report bodies must be accumulated until the next report or admin header");
+assert.match(source, /reportConfidence = min\(reportConfidence, lineEntries\[index\]\.confidence\)/, "Continuation lines must participate in the OCR confidence check");
 assert.doesNotMatch(reportSource, /guard colorValidated/);
 assert.doesNotMatch(reportSource, /uncoloredHighConfidenceFallback/);
 assert.doesNotMatch(reportSource, /colorValidated/,
