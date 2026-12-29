@@ -180,6 +180,58 @@ const server = http.createServer(async (req, res) => {
     const user = auth(req);
 
     if (req.method === "GET" && route === "/api/health") return send(res, 200, { ok: true, service: "GTIphoneXTools accounts" });
+    if (req.method === "POST" && route === "/api/auth/google-register") {
+      const credential = String(body.credential || "");
+      const nickname = String(body.nickname || "").trim();
+      const password = String(body.password || "");
+      if (!credential || credential.length > 12000) return send(res, 400, { error: "Не получен Google credential. Повтори вход через Google." });
+      if (!/^[\\p{L}\\p{N}]+_[\\p{L}\\p{N}]+$/u.test(nickname)) return send(res, 400, { error: "Игровой ник должен быть в формате Ник_Фамилия." });
+      if (!validPassword(password)) return send(res, 400, { error: "Пароль должен содержать не менее 12 символов." });
+      const allowedAudiences = [
+        "1308266942-p74qq8qiu8rh5i83ihvs7b5rmo0g405h.apps.googleusercontent.com",
+        "1308266942-otl82gbe4jfoglce472aqobn0492clbt.apps.googleusercontent.com"
+      ];
+      let claims;
+      try {
+        const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(credential), { signal: AbortSignal.timeout(8000) });
+        if (!response.ok) throw new Error("Google token rejected");
+        claims = await response.json();
+      } catch {
+        return send(res, 401, { error: "Google не подтвердил вход. Попробуй ещё раз." });
+      }
+      if (!allowedAudiences.includes(String(claims.aud || "")) ||
+          !["accounts.google.com", "https://accounts.google.com"].includes(String(claims.iss || "")) ||
+          Number(claims.exp || 0) * 1000 <= Date.now() ||
+          claims.email_verified !== "true" || !claims.sub || !claims.email) {
+        return send(res, 401, { error: "Не удалось проверить Google-аккаунт." });
+      }
+      const googleSub = String(claims.sub);
+      const email = String(claims.email).trim().toLowerCase();
+      let existing = db.users.find(u => u.googleSub === googleSub);
+      if (existing) {
+        existing.lastLoginAt = new Date().toISOString();
+        audit(existing, "google_login", existing.id);
+        save();
+        const token = sign({ sub: existing.id, exp: Date.now() + SESSION_TTL_MS });
+        return send(res, 200, { ok: true, token, user: publicUser(existing), existing: true });
+      }
+      if (db.users.some(u => String(u.email || "").toLowerCase() === email)) {
+        return send(res, 409, { error: "Этот Google email уже связан с другим аккаунтом. Войди в него обычным способом или обратись к создателю." });
+      }
+      const baseLogin = normalizeLogin(email.split("@")[0]).replace(/[^a-z0-9._-]/g, "").slice(0, 23) || "admin";
+      let login = baseLogin;
+      while (db.users.some(u => u.login === login)) login = baseLogin.slice(0, 23) + crypto.randomBytes(3).toString("hex");
+      const created = makeUser({ login, password, nickname, role: "player" });
+      created.email = email;
+      created.googleSub = googleSub;
+      created.onboardingComplete = true;
+      created.googleName = String(claims.name || "").slice(0, 100);
+      db.users.push(created);
+      audit(created, "google_account_registered", created.id, { email });
+      save();
+      const token = sign({ sub: created.id, exp: Date.now() + SESSION_TTL_MS });
+      return send(res, 201, { ok: true, token, user: publicUser(created), existing: false });
+    }
     if (req.method === "GET" && route === "/api/auth/registration-status") {
       const pairs = {
         player: !!normalizeLogin(process.env.PLAYER_LOGIN) && validPassword(cleanSecret(process.env.PLAYER_PASSWORD)),
