@@ -1738,14 +1738,14 @@ body.gti-holiday-theme .bottom-nav{border-top:1px solid #d5b45c!important;backgr
   <div class="avatar" id="profileAvatar">👤</div>
   <div>
    <div class="profile-name" id="profilePlayerNick">Игровой ник</div>
-   <div class="profile-role" id="profileAccountType">Аккаунт игрока</div>
+   <div class="profile-role" id="profileAccountType">Аккаунт администратора</div>
    <div class="profile-role" id="profileVipBadge">Обычный доступ</div>
   </div>
  </div>
  <div class="info-list">
-  <div class="info-row"><span class="symbol">🆔</span><strong>ID игрока</strong><span class="value" id="profilePlayerId">После регистрации</span></div>
+  <div class="info-row"><span class="symbol">🆔</span><strong>Тип аккаунта</strong><span class="value" id="profilePlayerId">Администратор</span></div>
   <div class="info-row"><span class="symbol">👑</span><strong>Статус VIP</strong><span class="value" id="profileVipStatus">Не активирован</span></div>
-  <div class="info-row"><span class="symbol">📅</span><strong>Дата регистрации</strong><span class="value" id="profileRegDate">—</span></div>
+  <div class="info-row"><span class="symbol">📅</span><strong>Регистрация</strong><span class="value" id="profileRegDate">Не требуется</span></div>
  </div>
  <div class="info-list">
   <div class="info-row" onclick="navigate('settings')"><span class="symbol">⚙️</span><strong>Настройки приложения</strong><span class="chevron">›</span></div>
@@ -1800,7 +1800,7 @@ body.gti-holiday-theme .bottom-nav{border-top:1px solid #d5b45c!important;backgr
   <div class="setting" onclick="showMessage('GTIphonexTools — инструменты для iPhone.')"><span class="symbol">ⓘ</span><strong>О приложении</strong><span class="setting-value">›</span></div>
  </div>
  <button class="danger" onclick="showMessage('Очистка данных пока не подключена.')">▤　Очистить данные</button>
- <button class="logout-button" type="button" onclick="if(!gtiCurrentUser){showMessage('Вы уже вышли из аккаунта.')}else if(confirm('Выйти из аккаунта GTIphoneXTools?')){localStorage.removeItem('gtiAuthToken');gtiCurrentUser=null;applyRoleTheme(null);updateAccountHome();closeAccountModal();navigate('home');showMessage('Вы вышли из аккаунта.')}">↪　Выйти из аккаунта</button>
+ 
 </section>
 
 <section id="detail" class="screen" data-design-reference="assets/design/07-keyboard-settings.jpg">
@@ -1890,72 +1890,17 @@ function accountButtons(box,items){
  const row=document.createElement('div');row.className='modal-buttons';
  items.forEach(item=>{const b=document.createElement('button');b.textContent=item.label;if(item.primary)b.classList.add('primary-action');b.onclick=item.action;row.appendChild(b)});box.appendChild(row);
 }
-function openAccount(){if(gtiToken())showAccountMenu();else showAccountLogin()}
-function showAccountLogin(){
- const box=accountModal('Вход в GTiPhoneXTools','Введи свой личный логин и пароль.');
- const login=accountField(box,'Логин','Твой логин');
- const password=accountField(box,'Пароль','Твой пароль','password');
- const status=document.createElement('p');status.className='hint';status.style.marginTop='12px';box.appendChild(status);
- accountButtons(box,[{label:'Войти',primary:true,action:async()=>{
-  try{
-   status.textContent='Проверяем данные…';
-   const d=await gtiRequest('/api/auth/login',{method:'POST',auth:false,body:{login:login.value,password:password.value}});
-   localStorage.setItem('gtiAuthToken',d.token);
-   gtiCurrentUser=d.user;
-   if(d.mustChangePassword){showAccountSetup();return;}
-   await loadCurrentAccount();
-   closeAccountModal();
-   showMessage('Вход выполнен.');
-  }catch(e){status.textContent=e.message}
- }},{label:'Зарегистрироваться',action:()=>showAccountRegister()}]);
-}
-function showAccountRegister(){
- const box=accountModal('Регистрация GTiPhoneXTools','Игроки оставляют поля кода доступа пустыми. Код нужен только создателю и разработчику.');
- const accessLogin=accountField(box,'Регистрационный логин','Только создатель/разработчик');
- const accessPassword=accountField(box,'Регистрационный пароль','Только создатель/разработчик','password');
- const nickname=accountField(box,'Ваш ник','Например: Ivan_Ivanov');
- const login=accountField(box,'Ваш личный логин','Придумай логин для входа');
- const password=accountField(box,'Ваш пароль','Минимум 12 символов','password');
- const repeat=accountField(box,'Повторите пароль','Повтори личный пароль','password');
- password.autocomplete='new-password';repeat.autocomplete='new-password';
- const status=document.createElement('p');status.className='hint';status.style.marginTop='12px';box.appendChild(status);
- accountButtons(box,[{label:'Создать аккаунт',primary:true,action:async()=>{
-  try{
-   status.textContent='Создаём аккаунт…';
-   const d=await gtiRequest('/api/auth/register-account',{method:'POST',auth:false,body:{accessLogin:accessLogin.value,accessPassword:accessPassword.value,nickname:nickname.value,login:login.value,newPassword:password.value,repeatPassword:repeat.value}});
-   localStorage.setItem('gtiAuthToken',d.token);gtiCurrentUser=d.user;
-   await loadCurrentAccount();closeAccountModal();showMessage('Аккаунт успешно создан.');
-  }catch(e){status.textContent=e.message;}
- }},{label:'Назад ко входу',action:()=>showAccountLogin()}]);
-}
-function showAccountSetup(){
- const box=accountModal('Первоначальная настройка аккаунта','Заполни данные, которые будут использоваться при следующих входах.');
- const nickname=accountField(box,'Ваш ник','Например: Ivan_Ivanov');
- const login=accountField(box,'Ваш логин','Придумай новый логин');
- const password=accountField(box,'Ваш новый пароль','Минимум 12 символов','password');
- const repeat=accountField(box,'Ваш новый повторный пароль','Повтори новый пароль','password');
- password.autocomplete='new-password';
- repeat.autocomplete='new-password';
- const status=document.createElement('p');status.className='hint';status.style.marginTop='12px';box.appendChild(status);
- accountButtons(box,[{label:'Создать аккаунт',primary:true,action:async()=>{
-  if(password.value!==repeat.value){status.textContent='Новые пароли не совпадают.';return;}
-  try{
-   status.textContent='Создаём аккаунт…';
-   await gtiRequest('/api/auth/complete-setup',{method:'POST',body:{nickname:nickname.value,login:login.value,newPassword:password.value,repeatPassword:repeat.value}});
-   await loadCurrentAccount();
-   closeAccountModal();
-   showMessage('Аккаунт создан. Теперь входи по новому логину и паролю.');
-  }catch(e){status.textContent=e.message;}
- }}]);
-}
+function openAccount(){showAccountMenu()}
+function showAccountLogin(){showAccountMenu()}
+function showAccountRegister(){showMessage('Регистрация отключена. Используется аккаунт администратора.')}
+function showAccountSetup(){showAccountMenu()}
 async function loadCurrentAccount(){
- if(!gtiToken()){gtiCurrentUser=null;applyRoleTheme(null);updateAccountHome();updateAccountProfile();return}
- try{const d=await gtiRequest('/api/me');gtiCurrentUser=d.user;updateAccountHome();updateAccountProfile();applyRoleTheme(d.user);if(d.user.mustChangePassword)showAccountSetup();return d.user}
- catch(e){if(e.message.includes('401')||e.message.includes('Требуется вход')){localStorage.removeItem('gtiAuthToken');gtiCurrentUser=null;applyRoleTheme(null);updateAccountHome();updateAccountProfile()}else console.warn('Account:',e.message)}
+ gtiCurrentUser={id:'LOCAL-ADMIN',login:'administrator',nickname:'Администратор',role:'administrator',vipActive:false,createdAt:null};
+ updateAccountHome();updateAccountProfile();applyRoleTheme(gtiCurrentUser);
+ return gtiCurrentUser;
 }
-
 function applyRoleTheme(user){
- const theme=!user?'player':user.role==='creator'?'creator':user.role==='developer'?'developer':user.vipActive?'vip':'player';
+ const theme=user?.role==='creator'?'creator':user?.role==='developer'?'developer':user?.vipActive?'vip':'admin';
  document.body.dataset.roleTheme=theme;
  document.body.classList.remove('vip-theme');
  updateVipCornerBadge();
@@ -1963,28 +1908,17 @@ function applyRoleTheme(user){
 
 function updateAccountHome(){
  const title=document.getElementById('accountHomeTitle'),sub=document.getElementById('accountHomeSubtitle'),action=document.getElementById('accountHomeAction');if(!title)return;
- if(!gtiCurrentUser){title.textContent='Войти или зарегистрироваться';sub.textContent='Сохраняй профиль и получай VIP';action.textContent='ВОЙТИ';return}
- title.textContent=gtiCurrentUser.nickname||gtiCurrentUser.login;sub.textContent=(gtiCurrentUser.role==='creator'?'Создатель':gtiCurrentUser.role==='developer'?'Разработчик':'Игрок')+' · ID: '+gtiCurrentUser.id;action.textContent=gtiCurrentUser.vipActive?'VIP':'АККАУНТ';
+ title.textContent='Администратор';sub.textContent='Аккаунт администратора GTIphoneXTools';if(action)action.textContent='АККАУНТ';
 }
 function updateAccountProfile(){
- const u=gtiCurrentUser;const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};
- if(!u){set('vipStatusTitle','VIP не активирован');set('vipStatusExpiry','Войдите, чтобы увидеть статус VIP.');return;}
- const role=u.role==='creator'?'Создатель':u.role==='developer'?'Разработчик':'Игрок';
- set('accountProfileTitle',u.nickname||u.login||'Аккаунт GTIphoneXTools');
- set('accountProfileSubtitle',role+' · '+(u.vipActive?'VIP активен':'Обычный доступ'));
- set('homePlayerNick',u.nickname||u.login);set('homePlayerId','ID: '+u.id);set('profilePlayerNick',u.nickname||u.login);set('profileAccountType','Аккаунт: '+role);
- set('profilePlayerId',u.id);set('profileRegDate',u.createdAt?new Date(u.createdAt).toLocaleDateString('ru-RU'):'—');
- set('profileVipStatus',u.vipActive?'Активен до '+new Date(u.vipUntil).toLocaleDateString('ru-RU'):'Не активирован');
- set('profileVipBadge',role+' · '+(u.vipActive?'VIP активен':'Без VIP'));set('homeVipStatus',u.vipActive?'VIP':'ОБЫЧНЫЙ');
- set('vipStatusTitle',u.vipActive?'VIP Активен ✓':'VIP не активирован');
- set('vipStatusExpiry',u.vipActive?(u.vipUntil?'Действителен до: '+new Date(u.vipUntil).toLocaleDateString('ru-RU'):'VIP активен'):'Активируйте VIP промокодом или обратитесь к создателю.');
- const profileActions=document.getElementById('profileActions');
- if(profileActions&&!profileActions.dataset.avatarPickerReady){
-  addAvatarPicker(profileActions);
-  profileActions.dataset.avatarPickerReady='1';
- }
- const renderAvatar=(id)=>{const el=document.getElementById(id);if(!el)return;el.replaceChildren();if(u.avatarUrl){const img=document.createElement('img');img.src=u.avatarUrl;img.alt='Аватар';img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:inherit';el.appendChild(img)}else{el.textContent='👤'}};
- renderAvatar('profileAvatar');renderAvatar('homePlayerAvatar');renderAvatar('accountHomeAvatar');
+ const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};
+ set('accountProfileTitle','Администратор');set('accountProfileSubtitle','Аккаунт администратора');
+ set('homePlayerNick','Администратор');set('homePlayerId','Администратор');
+ set('profilePlayerNick','Администратор');set('profileAccountType','Аккаунт администратора');
+ set('profilePlayerId','—');set('profileRegDate','Не требуется');
+ set('profileVipStatus','Не активирован');set('profileVipBadge','Администратор');
+ set('homeVipStatus','ОБЫЧНЫЙ');set('vipStatusTitle','VIP не активирован');set('vipStatusExpiry','VIP доступен отдельно.');
+ for(const id of ['profileAvatar','homePlayerAvatar','accountHomeAvatar']){const el=document.getElementById(id);if(el)el.textContent='♛';}
  window.GTIChatTracker?.refreshProfile?.();
 }
 function accountActionButton(box,label,action){
@@ -2153,29 +2087,11 @@ async function showPlayerDashboard(){
  accountActionButton(box,'🆘 Восстановление аккаунта',()=>{const root=accountModal('Восстановление аккаунта','Для запроса укажи игровой ник и ID.');const nick=accountField(root,'Игровой ник',u.nickname||'Ник_Фамилия');const idField=accountField(root,'ID аккаунта',u.id);const note=accountField(root,'Комментарий','Необязательно');accountActionButton(root,'Отправить запрос',async()=>{try{await gtiRequest('/api/recovery/request',{method:'POST',auth:false,body:{nickname:nick.value,accountId:idField.value,note:note.value}});showMessage('Запрос отправлен создателю.')}catch(e){showMessage(e.message)}})});
 }
 function showAccountMenu(){
- const u=gtiCurrentUser,role=u?.role==='creator'?'Создатель':u?.role==='developer'?'Разработчик':'Игрок';
- const box=accountModal('Аккаунт',u?((u.nickname||u.login)+' · '+role):'Проверяем сеанс…');
- if(!u){loadCurrentAccount().then(()=>{closeAccountModal();showAccountMenu()});return}
- accountNotice(box,'Роль аккаунта: '+role+'\nСтатус VIP: '+(u.vipActive?'Активен':'Не активирован'));
- accountActionButton(box,'✏️ Изменить никнейм',()=>{
-   const form=accountModal('Изменить никнейм','Новый ник должен быть в формате Ник_Фамилия. Изменение сохранится в профиле.');
-   const nickname=accountField(form,'Новый никнейм','Например: Ivan_Ivanov');
-   nickname.value=u.nickname||'';
-   const status=accountNotice(form,'');
-   accountButtons(form,[{label:'Отмена',action:closeAccountModal},{label:'Сохранить ник',primary:true,action:async()=>{
-    const value=nickname.value.trim();
-    if(!value)return status.textContent='Введи новый никнейм.';
-    try{status.textContent='Сохраняем…';await gtiRequest('/api/profile/nickname',{method:'POST',body:{nickname:value}});await loadCurrentAccount();closeAccountModal();showMessage('Никнейм успешно изменён.');}
-    catch(e){status.textContent=e.message;}
-   }}]);
-  });
- if(u.role==='creator')accountActionButton(box,'👑 Панель создателя',showCreatorDashboard);
- else if(u.role==='developer')accountActionButton(box,'🛠️ Панель разработчика',showDeveloperDashboard);
- else accountActionButton(box,'👤 Личный кабинет игрока',showPlayerDashboard);
- if(u.vipActive)accountActionButton(box,'⭐ VIP-раздел',showPlayerDashboard);
+ const box=accountModal('Аккаунт администратора','Регистрация и вход отключены. Приложение работает без личного логина и пароля.');
+ accountNotice(box,'Тип аккаунта: Администратор');
  accountButtons(box,[{label:'Закрыть',primary:true,action:closeAccountModal}]);
 }
-document.addEventListener('DOMContentLoaded',()=>{initPreferenceControls();if(gtiToken())loadCurrentAccount();else updateAccountHome()});
+document.addEventListener('DOMContentLoaded',()=>{initPreferenceControls();loadCurrentAccount()});
 function apiUrl(path){return GTI_API_BASE_URL?GTI_API_BASE_URL+path:null}
 function formatFeedDate(value){
  const date=new Date(value);return Number.isNaN(date.getTime())?'':date.toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'});
