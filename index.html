@@ -2165,7 +2165,7 @@ function showCreatorDashboard(){
 async function showDeveloperDashboard(){
  const box=accountModal('Панель разработчика','Диагностика приложения. Данные аккаунтов и управление чужими профилями разработчику недоступны.');
  addAvatarPicker(box);
- accountActionButton(box,'🟢 Проверить API и сервер',async()=>{const note=accountNotice(box,'Проверяем…');try{const d=await gtiRequest('/api/developer/status');note.textContent='API: '+d.api+'\nПриложение: '+d.app+'\\nВерсия: '+d.version+'\\nNode: '+d.node+'\\nХранилище: '+d.storage+'\\nВремя работы: '+d.uptimeSeconds+' сек.';}catch(e){note.textContent=e.message}});
+ accountActionButton(box,'🟢 Проверить API и сервер',async()=>{const note=accountNotice(box,'Проверяем…');try{const d=await gtiRequest('/api/developer/status');note.textContent='API: '+d.api+'\nПриложение: '+d.app+'\nВерсия: '+d.version+'\nNode: '+d.node+'\nХранилище: '+d.storage+'\nВремя работы: '+d.uptimeSeconds+' сек.';}catch(e){note.textContent=e.message}});
  accountActionButton(box,'🔄 Обновить данные аккаунта',async()=>{try{await loadCurrentAccount();showMessage('Данные аккаунта обновлены.')}catch(e){showMessage(e.message)}});
  accountActionButton(box,'🛡️ Защита аккаунта',()=>accountNotice(box,'Привилегированные данные доступны только владельцу соответствующей роли. Секреты и пароли не передаются в приложение.'));
 }
