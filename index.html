@@ -1962,11 +1962,28 @@ async function finishGoogleRegistration(credential){
 }
 async function handleGoogleCredential(credential){
  try{
-  const data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential}});
+  let data;
+  try{
+   data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential}});
+  }catch(error){
+   const expired=/token.*expired|expired.*token|срок.*токен/i.test(String(error?.message||''));
+   if(!expired||!window.Capacitor?.isNativePlatform?.()||!window.GTIGoogleAuth?.signIn)throw error;
+   // Получаем новый ID Token, если Google успел выдать уже просроченный.
+   const freshCredential=await window.GTIGoogleAuth.signIn();
+   data=await gtiRequest('/api/auth/google-register',{method:'POST',auth:false,body:{credential:freshCredential}});
+   credential=freshCredential;
+  }
   if(data.needsRegistration){finishGoogleRegistration(credential);return;}
   if(!data.token)throw new Error('Сервер не вернул токен входа.');
   localStorage.setItem('gtiAuthToken',data.token);closeAccountModal();await loadCurrentAccount();showMessage('Вход через Google выполнен.');
- }catch(error){showMessage(error.message||'Не удалось войти через Google.');}
+ }catch(error){
+  const message=String(error?.message||'');
+  if(/cancel|cancelled|canceled|отмен/i.test(message)){
+   showMessage('Вход через Google отменён. Нажми «Войти через Google», чтобы попробовать снова.');
+   return;
+  }
+  showMessage(message||'Не удалось войти через Google.');
+ }
 }
 async function showGoogleAccountMenu(){
  const box=accountModal('Аккаунт GTIphoneXTools','Войди через Google, чтобы автоматически получить аккаунт администратора.');
