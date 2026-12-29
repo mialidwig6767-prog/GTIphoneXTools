@@ -94,6 +94,9 @@ jobs:
       - name: Test Chat Tracker core
         run: npm run test:tracker-core
 
+      - name: Test Teleport coordinate map
+        run: npm run test:teleport-map
+
       - name: Check Chat Tracker runtime syntax
         run: node --check ios-tracker/ChatTrackerRuntime.js
 
@@ -133,7 +136,19 @@ jobs:
       - name: Create iOS project
         run: |
           npx cap add ios
-          npx cap sync ios
+          # CocoaPods CDN initialization can fail transiently on fresh macOS runners.
+          # Retry the sync step so a temporary CDN/network error does not fail the IPA build.
+          for attempt in 1 2 3 4; do
+            if npx cap sync ios; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Capacitor iOS sync failed after 4 attempts; inspect CocoaPods CDN connectivity."
+              exit 1
+            fi
+            echo "Capacitor iOS sync failed (attempt $attempt/4); retrying after 20 seconds..."
+            sleep 20
+          done
           node scripts/configure-google-ios.js
 
       - name: Install app icon
