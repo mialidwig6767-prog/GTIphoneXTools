@@ -7,19 +7,18 @@ if (!fs.existsSync(plistPath)) throw new Error("Generated iOS Info.plist was not
 let plist = fs.readFileSync(plistPath, "utf8");
 const escapeXml = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 if (!plist.includes(reversedClientId)) {
-  const urlType = `\n\t\t<dict>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n\t\t\t\t<string>${escapeXml(reversedClientId)}</string>\n\t\t\t</array>\n\t\t</dict>\n`;
+  const urlType = ["", "    <dict>", "      <key>CFBundleURLSchemes</key>", "      <array>", "        <string>" + escapeXml(reversedClientId) + "</string>", "      </array>", "    </dict>", ""].join("\n");
   const keyIndex = plist.indexOf("<key>CFBundleURLTypes</key>");
   if (keyIndex >= 0) {
     const arrayStart = plist.indexOf("<array>", keyIndex);
     if (arrayStart < 0) throw new Error("Malformed CFBundleURLTypes array in Info.plist.");
-    const tags = /<\\/?array>/g;
+    const tags = /<\/?array>/g;
     tags.lastIndex = arrayStart;
     let depth = 0;
     let arrayEnd = -1;
     let match;
     while ((match = tags.exec(plist))) {
-      if (match[0] === "<array>") depth++;
-      else depth--;
+      if (match[0] === "<array>") depth++; else depth--;
       if (depth === 0) { arrayEnd = match.index; break; }
     }
     if (arrayEnd < 0) throw new Error("Unclosed CFBundleURLTypes array in Info.plist.");
@@ -27,7 +26,7 @@ if (!plist.includes(reversedClientId)) {
   } else {
     const dictEnd = plist.lastIndexOf("</dict>");
     if (dictEnd < 0) throw new Error("Malformed Info.plist: closing dict not found.");
-    const block = `\n\t<key>CFBundleURLTypes</key>\n\t<array>${urlType}\t</array>\n`;
+    const block = ["", "  <key>CFBundleURLTypes</key>", "  <array>" + urlType + "  </array>", ""].join("\n");
     plist = plist.slice(0, dictEnd) + block + plist.slice(dictEnd);
   }
   fs.writeFileSync(plistPath, plist);
@@ -42,12 +41,7 @@ if (!appDelegate.includes("import GoogleSignIn")) {
 }
 const openUrlSignature = "func application(_ app: UIApplication, open url: URL";
 const openUrlStart = appDelegate.indexOf(openUrlSignature);
-const openUrlReplacement = `func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-    if GIDSignIn.sharedInstance.handle(url) {
-      return true
-    }
-    return ApplicationDelegateProxy.shared.application(app, open: url, options: options)
-  }`;
+const openUrlReplacement = "func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {\n    if GIDSignIn.sharedInstance.handle(url) {\n      return true\n    }\n    return ApplicationDelegateProxy.shared.application(app, open: url, options: options)\n  }";
 if (openUrlStart >= 0) {
   const bodyStart = appDelegate.indexOf("{", openUrlStart);
   if (bodyStart < 0) throw new Error("Malformed AppDelegate openURL method.");
@@ -55,10 +49,7 @@ if (openUrlStart >= 0) {
   let methodEnd = -1;
   for (let index = bodyStart; index < appDelegate.length; index++) {
     if (appDelegate[index] === "{") depth++;
-    if (appDelegate[index] === "}") {
-      depth--;
-      if (depth === 0) { methodEnd = index + 1; break; }
-    }
+    if (appDelegate[index] === "}") { depth--; if (depth === 0) { methodEnd = index + 1; break; } }
   }
   if (methodEnd < 0) throw new Error("Unclosed AppDelegate openURL method.");
   appDelegate = appDelegate.slice(0, openUrlStart) + openUrlReplacement + appDelegate.slice(methodEnd);
@@ -68,8 +59,5 @@ if (openUrlStart >= 0) {
   appDelegate = appDelegate.slice(0, classEnd) + "\n  " + openUrlReplacement + "\n" + appDelegate.slice(classEnd);
 }
 fs.writeFileSync(appDelegatePath, appDelegate);
-if (!appDelegate.includes("GIDSignIn.sharedInstance.handle(url)") ||
-    !appDelegate.includes("ApplicationDelegateProxy.shared.application(app, open: url, options: options)")) {
-  throw new Error("Google Sign-In URL callback forwarding was not configured.");
-}
+if (!appDelegate.includes("GIDSignIn.sharedInstance.handle(url)") || !appDelegate.includes("ApplicationDelegateProxy.shared.application(app, open: url, options: options)")) throw new Error("Google Sign-In URL callback forwarding was not configured.");
 console.log("Configured Google Sign-In URL scheme in iOS Info.plist.");
