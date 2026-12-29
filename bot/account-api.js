@@ -240,6 +240,9 @@ const server = http.createServer(async (req, res) => {
       if (nickname && !/^[\p{L}\p{N}]+_[\p{L}\p{N}]+$/u.test(nickname)) {
         return send(res, 400, { error: "Игровой ник должен быть в формате Ник_Фамилия." });
       }
+      if (nickname && db.users.some(u => String(u.nickname || "").toLocaleLowerCase() === nickname.toLocaleLowerCase())) {
+        return send(res, 409, { error: "Аккаунт с таким игровым ником уже существует. Обратись к создателю для привязки старого аккаунта." });
+      }
       if (password && !validPassword(password)) {
         return send(res, 400, { error: "Пароль должен содержать не менее 12 символов." });
       }
