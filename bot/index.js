@@ -464,7 +464,7 @@ client.on("interactionCreate", async interaction => {
   try {
     if (await applications.handle(interaction, client, config, () => writeJson(CONFIG_FILE, config))) return;
     if (await applications.handleBlacklist(interaction, client, config, () => writeJson(CONFIG_FILE, config))) return;
-    if (await rolePanel.handle(interaction, client)) return;
+    if (interaction.isButton() && interaction.customId?.startsWith("dm:delete:")) {\n      const ownerId = interaction.customId.split(":")[2];\n      if (interaction.user.id !== ownerId || interaction.message.author.id !== client.user.id) {\n        await interaction.reply({ content: "Эту кнопку может использовать только получатель сообщения.", ephemeral: true });\n        return;\n      }\n      await interaction.message.delete().catch(() => {});\n      return;\n    }\n    if (await rolePanel.handle(interaction, client)) return;
     if (interaction.isChatInputCommand() && interaction.commandName === "test-announcement") {
       if (!isOwner(interaction.user.id)) {
         await interaction.reply({ content: "Тестировать объявления может только владелец бота.", ephemeral: true });
@@ -515,7 +515,7 @@ client.on("interactionCreate", async interaction => {
           { name: "🚫 Чёрный список", value: [
             "`/issue-blacklist` — добавить пользователя в ЧС; заполните ник, Discord ID, причину, срок (например, 7D, 1M или 1Y) и амнистию (Да/Нет).",
             "`/remove-blacklist` — снять ЧС по Discord ID.",
-            "`/set-blacklist-log-channel` — выбрать текстовый канал для уведомлений о выдаче, снятии и истечении ЧС.",
+            "`/set-blacklist-log-channel` — выбрать текстовый канал для уведомлений о выдаче, снятии и истечении ЧС.",\n            "`/configure-blacklist-role` — выбрать одну или несколько ролей, которые бот будет снимать при выдаче ЧС.",
             "Все три команды доступны только Создателю."
           ].join("\n") }
         )
