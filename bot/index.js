@@ -466,7 +466,8 @@ client.on("interactionCreate", async interaction => {
     if (await applications.handleBlacklist(interaction, client, config, () => writeJson(CONFIG_FILE, config))) return;
     if (interaction.isButton() && interaction.customId?.startsWith("dm:delete:")) {
       const ownerId = interaction.customId.split(":")[2];
-      if (interaction.user.id !== ownerId || interaction.message.author.id !== client.user.id) {\n        await interaction.reply({ content: "Эту кнопку может использовать только получатель сообщения.", ephemeral: true });
+      if (interaction.user.id !== ownerId || interaction.message.author.id !== client.user.id) {
+        await interaction.reply({ content: "Эту кнопку может использовать только получатель сообщения.", ephemeral: true });
         return;
       }
       await interaction.message.delete().catch(() => {});
