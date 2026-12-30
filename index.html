@@ -1649,6 +1649,47 @@ body.gti-holiday-theme .bottom-nav{border-top:1px solid #d5b45c!important;backgr
 </style>
 <script>document.addEventListener('DOMContentLoaded',()=>{if(new Date().getMonth()===11)document.body.classList.add('gti-holiday-theme')});</script>
 <script src="voice-lines.js"></script>
+<style id="gti-winter-auth-screen">
+#accountModal.gti-auth-landing{padding:0!important;align-items:stretch!important;justify-content:stretch!important;background:
+ radial-gradient(ellipse at 18% 18%,rgba(190,232,255,.52),transparent 25%),
+ radial-gradient(ellipse at 78% 12%,rgba(0,198,255,.48),transparent 32%),
+ radial-gradient(ellipse at 50% 62%,rgba(20,126,207,.32),transparent 42%),
+ linear-gradient(160deg,#06162e 0%,#0b3e70 42%,#071b3a 76%,#020b1d 100%)!important;
+ overflow:hidden;isolation:isolate}
+#accountModal.gti-auth-landing:before{content:"";position:absolute;inset:-10%;z-index:-1;background:
+ repeating-linear-gradient(118deg,transparent 0 11%,rgba(137,224,255,.08) 11.2%,transparent 11.6% 23%),
+ radial-gradient(ellipse at 50% 100%,rgba(99,197,255,.42),transparent 50%);
+ filter:blur(2px);animation:gtiAuroraDrift 18s ease-in-out infinite alternate}
+#accountModal.gti-auth-landing:after{content:"";position:absolute;inset:0;z-index:-1;opacity:.65;pointer-events:none;background-image:
+ radial-gradient(2px 2px at 8% 15%,#fff 98%,transparent),
+ radial-gradient(2px 2px at 22% 43%,#dff7ff 98%,transparent),
+ radial-gradient(3px 3px at 39% 20%,#fff 98%,transparent),
+ radial-gradient(2px 2px at 57% 35%,#dff7ff 98%,transparent),
+ radial-gradient(2px 2px at 73% 18%,#fff 98%,transparent),
+ radial-gradient(3px 3px at 89% 52%,#fff 98%,transparent),
+ radial-gradient(2px 2px at 14% 75%,#dff7ff 98%,transparent),
+ radial-gradient(2px 2px at 64% 82%,#fff 98%,transparent);
+ background-size:100% 100%;animation:gtiSnowFall 12s linear infinite}
+#accountModal.gti-auth-landing .command-modal.gti-auth-landing-content{position:relative;width:100%;max-width:none;height:100%;max-height:none;overflow:hidden;padding:0 24px 8vh;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gti-auth-brand{margin:auto 0 0;text-align:center;width:100%;padding:0 0 8vh;text-shadow:0 4px 28px #00162d}
+.gti-auth-crown{font-size:clamp(34px,7vw,68px);color:#e5c46b;line-height:1.05;text-shadow:0 0 25px #83dfff}
+.gti-auth-logo{font-size:clamp(32px,7.2vw,72px);font-weight:1000;letter-spacing:-.045em;line-height:1.1;color:#f5fbff;text-shadow:0 3px 0 #3673a8,0 0 24px #5dc9ff}
+.gti-auth-logo span{color:#8edcff}
+.gti-auth-subtitle{margin-top:12px;font-size:10px;letter-spacing:.34em;color:#d4efff;font-weight:800}
+.gti-auth-actions{width:min(100%,720px);display:flex;align-items:stretch;justify-content:center;gap:14px;margin:0 auto 5vh}
+.gti-auth-google{flex:1;min-width:0;display:flex;justify-content:center;align-items:center}
+.gti-auth-google iframe{max-width:100%}
+.gti-auth-google-native,.gti-auth-login{min-height:58px;width:100%;padding:12px 18px;border-radius:3px;font-size:clamp(13px,2.4vw,18px);font-weight:850;letter-spacing:.01em;box-shadow:0 8px 26px #00132688}
+.gti-auth-google-native{border:1px solid #fff;background:#f8fbff;color:#152238}
+.gti-google-g{display:inline-grid;place-items:center;width:27px;height:27px;margin-right:10px;border-radius:50%;background:#fff;color:#4285f4;font-size:21px;font-weight:1000}
+.gti-auth-login{flex:1;border:1px solid #b9dcff;background:linear-gradient(135deg,#123f70ee,#081d3bee);color:#fff}
+.gti-auth-status{margin:0 auto 2vh;min-height:18px;text-align:center;color:#e4f5ff;font-size:12px;text-shadow:0 2px 8px #001326}
+#accountModal.gti-auth-landing~*{ }
+@keyframes gtiSnowFall{from{background-position:0 -20px}to{background-position:0 40px}}
+@keyframes gtiAuroraDrift{from{transform:translate3d(-1%,0,0) scale(1)}to{transform:translate3d(1%,1%,0) scale(1.05)}}
+@media(max-width:600px){#accountModal.gti-auth-landing .command-modal.gti-auth-landing-content{padding:0 18px 7vh}.gti-auth-brand{padding-bottom:10vh}.gti-auth-actions{flex-direction:column;gap:12px;width:min(100%,390px);margin-bottom:4vh}.gti-auth-google,.gti-auth-login{min-height:54px}.gti-auth-status{font-size:11px}}
+@media(prefers-reduced-motion:reduce){#accountModal.gti-auth-landing:before,#accountModal.gti-auth-landing:after{animation:none}}
+</style>
 </head>
 <body>
 
@@ -2019,28 +2060,27 @@ async function runGoogleAccountFlow(box,status,mode){
  }
 }
 async function showGoogleAccountMenu(){
-  const box=accountModal('Регистрация аккаунта','Подтверди личность через Google. Если аккаунта ещё нет, после проверки откроется форма с никнеймом и паролем.');
-  accountNotice(box,'Новый пользователь сначала подтверждает Google, затем указывает игровой никнейм и личный пароль. Для создателя и разработчика дополнительно проверяются разрешённый Google email и регистрационный код.');
-  const googleHost=document.createElement('div');googleHost.id='gtiGoogleButton';googleHost.style.cssText='display:flex;justify-content:center;min-height:44px;margin:12px 0';box.appendChild(googleHost);
-  const status=accountNotice(box,'Выбери действие ниже.');
-  if(window.Capacitor?.isNativePlatform?.()){
-   accountButtons(box,[
-    {label:'Зарегистрироваться через Google',primary:true,action:()=>runGoogleAccountFlow(box,status,'register')},
-    {label:'Войти в созданный аккаунт',action:showNicknameLogin},
-    {label:'Закрыть',action:closeAccountModal}
-   ]);
-  }else{
-   accountButtons(box,[
-    {label:'Войти в созданный аккаунт',primary:true,action:showNicknameLogin},
-    {label:'Закрыть',action:closeAccountModal}
-   ]);
-   try{
-    await loadGoogleIdentity();
-    window.google.accounts.id.initialize({client_id:GTI_GOOGLE_WEB_CLIENT_ID,callback:response=>handleGoogleCredential(response.credential),auto_select:false,cancel_on_tap_outside:true});
-    window.google.accounts.id.renderButton(googleHost,{theme:'filled_black',size:'large',shape:'pill',text:'signup_with',width:280,locale:'ru'});
-    status.textContent='Нажми кнопку Google, чтобы зарегистрироваться.';
-   }catch(error){status.textContent=error.message||'Не удалось загрузить Google Sign-In.';}
-  }
+ const bg=document.getElementById('accountModal');
+ const box=accountModal('','');
+ bg.classList.add('gti-auth-landing');
+ box.classList.add('gti-auth-landing-content');
+ const brand=document.createElement('div');brand.className='gti-auth-brand';
+ brand.innerHTML='<div class="gti-auth-crown">♛</div><div class="gti-auth-logo">GTIphone<span>X</span>Tools</div><div class="gti-auth-subtitle">ADMIN TOOLS · WINTER EDITION</div>';
+ box.appendChild(brand);
+ const actions=document.createElement('div');actions.className='gti-auth-actions';box.appendChild(actions);
+ const googleHost=document.createElement('div');googleHost.id='gtiGoogleButton';googleHost.className='gti-auth-google';actions.appendChild(googleHost);
+ const login=document.createElement('button');login.type='button';login.className='gti-auth-login';login.textContent='Войти в созданный аккаунт';login.onclick=showNicknameLogin;actions.appendChild(login);
+ const status=document.createElement('div');status.className='gti-auth-status';status.textContent='Зарегистрируйся через Google или войди по никнейму и паролю.';box.appendChild(status);
+ if(window.Capacitor?.isNativePlatform?.()){
+  const google=document.createElement('button');google.type='button';google.className='gti-auth-google-native';google.innerHTML='<span class="gti-google-g">G</span> Зарегистрироваться через Google';
+  google.onclick=()=>runGoogleAccountFlow(box,status,'register');googleHost.appendChild(google);
+ }else{
+  try{
+   await loadGoogleIdentity();
+   window.google.accounts.id.initialize({client_id:GTI_GOOGLE_WEB_CLIENT_ID,callback:response=>handleGoogleCredential(response.credential),auto_select:false,cancel_on_tap_outside:true});
+   window.google.accounts.id.renderButton(googleHost,{theme:'outline',size:'large',shape:'rectangular',text:'signup_with',width:280,locale:'ru'});
+  }catch(error){status.textContent=error.message||'Не удалось загрузить Google Sign-In.';}
+ }
 }
 function showNicknameLogin(){
  const box=accountModal('Вход в аккаунт','Введи игровой никнейм и пароль, которые указал при регистрации.');
@@ -2063,7 +2103,12 @@ function showNicknameLogin(){
 }
 function logoutAccount(){
  localStorage.removeItem('gtiAuthToken');
+ sessionStorage.removeItem('gtiAuthToken');
  gtiCurrentUser=null;
+ document.body.removeAttribute('data-role-theme');
+ const badge=document.getElementById('headerVipBadge');if(badge)badge.hidden=true;
+ updateVipCornerBadge();
+ closeAccountModal();
  showGoogleAccountMenu();
 }
 async function loadCurrentAccount(){
