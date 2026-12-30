@@ -70,7 +70,7 @@ function readToken(token) {
   if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
-    if (payload.exp < Date.now() || payload.auth !== "google") return null;
+    if (payload.exp < Date.now() || !["google", "password"].includes(payload.auth)) return null;
     return db.users.find(u => u.id === payload.sub) || null;
   } catch { return null; }
 }
@@ -300,7 +300,40 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true, user: publicUser(user) });
     }
     if (req.method === "POST" && route === "/api/auth/login") {
-      return send(res, 410, { error: "Вход по старому логину отключён. Войди через Google." });
+      const nickname = cleanSecret(body.nickname || "");
+      const password = typeof body.password === "string" ? body.password : "";
+      if (!nickname || !password || password.length > 200) {
+        return send(res, 400, { error: "Введи игровой никнейм и пароль." });
+      }
+      const account = db.users.find(u =>
+        String(u.nickname || "").trim().toLocaleLowerCase() === nickname.toLocaleLowerCase()
+      );
+      // Одинаковый ответ для неизвестного ника и неверного пароля.
+      if (!account || !account.passwordHash || !account.salt) {
+        return send(res, 401, { error: "Неверный никнейм или пароль." });
+      }
+      if (account.lockUntil && Date.parse(account.lockUntil) > Date.now()) {
+        return send(res, 429, { error: "Слишком много неудачных попыток. Попробуй позже." });
+      }
+      let passwordMatches = false;
+      try { passwordMatches = verifyPassword(password, account); } catch { passwordMatches = false; }
+      if (!passwordMatches) {
+        account.failedSeries = Number(account.failedSeries || 0) + 1;
+        if (account.failedSeries >= 5) {
+          account.lockUntil = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+          account.failedSeries = 0;
+        }
+        audit(null, "password_login_failed", account.id);
+        save();
+        return send(res, 401, { error: "Неверный никнейм или пароль." });
+      }
+      account.failedSeries = 0;
+      account.lockUntil = null;
+      account.lastLoginAt = new Date().toISOString();
+      audit(account, "password_login", account.id);
+      save();
+      const token = sign({ sub: account.id, auth: "password", exp: Date.now() + SESSION_TTL_MS });
+      return send(res, 200, { ok: true, token, user: publicUser(account) });
     }
     if (req.method === "GET" && route === "/api/me") {
       if (!user) return send(res, 401, { error: "Требуется вход." });
