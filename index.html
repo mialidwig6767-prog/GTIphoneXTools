@@ -2290,9 +2290,22 @@ async function showPlayerDashboard(){
  accountActionButton(box,'🆘 Восстановление аккаунта',()=>{const root=accountModal('Восстановление аккаунта','Для запроса укажи игровой ник и ID.');const nick=accountField(root,'Игровой ник',u.nickname||'Ник_Фамилия');const idField=accountField(root,'ID аккаунта',u.id);const note=accountField(root,'Комментарий','Необязательно');accountActionButton(root,'Отправить запрос',async()=>{try{await gtiRequest('/api/recovery/request',{method:'POST',auth:false,body:{nickname:nick.value,accountId:idField.value,note:note.value}});showMessage('Запрос отправлен создателю.')}catch(e){showMessage(e.message)}})});
 }
 function showAccountMenu(){
- return showGoogleAccountMenu();
+ if(!gtiCurrentUser)return showGoogleAccountMenu();
+ if(gtiCurrentUser.role==='creator')return showCreatorDashboard();
+ if(gtiCurrentUser.role==='developer')return showDeveloperDashboard();
+ return showPlayerDashboard();
 }
-document.addEventListener('DOMContentLoaded',async()=>{initPreferenceControls();const account=await loadCurrentAccount();if(!account){showGoogleAccountMenu();}});
+document.addEventListener('DOMContentLoaded',async()=>{
+ initPreferenceControls();
+ const account=await loadCurrentAccount();
+ if(!account){
+  document.body.classList.add('gti-auth-required');
+  showGoogleAccountMenu();
+ }else{
+  document.body.classList.remove('gti-auth-required');
+  updateAccountHome();updateAccountProfile();
+ }
+});
 function apiUrl(path){return GTI_API_BASE_URL?GTI_API_BASE_URL+path:null}
 function formatFeedDate(value){
  const date=new Date(value);return Number.isNaN(date.getTime())?'':date.toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'});
