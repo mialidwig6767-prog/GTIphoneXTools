@@ -27,6 +27,7 @@ if (!html.includes("Выбери тип аккаунта после подтве
 if (!html.includes("Зарегистрироваться через Google") || !html.includes("runGoogleAccountFlow")) throw new Error("An explicit Google registration action must be available.");
 if (!html.includes("Войти в созданный аккаунт") || !html.includes("showNicknameLogin") || !html.includes("logoutAccount()")) throw new Error("Nickname/password login and account logout controls are required.");
 if (!html.includes("if(!gtiCurrentUser)return showGoogleAccountMenu();") || !html.includes("return showCreatorDashboard();") || !html.includes("return showDeveloperDashboard();") || !html.includes("return showPlayerDashboard();")) throw new Error("Authenticated account tab must open the correct role dashboard instead of the login screen.");
+if (!html.includes("body.gti-auth-required header") || !html.includes("if(!gtiCurrentUser){showGoogleAccountMenu();return;}") || !html.includes("document.body.classList.add('gti-auth-required')")) throw new Error("Unauthenticated users must be gated from app screens and logout must restore the auth gate.");
 if (!html.includes("Выйти из аккаунта")) throw new Error("Settings must expose a logout button.");
 if (!html.includes("Сервер регистрации ещё не обновлён")) throw new Error("Missing Google registration API route must produce an actionable error.");
 for (const secretName of ["AUTH_SESSION_SECRET", "CREATOR_REGISTRATION_CODE", "DEVELOPER_REGISTRATION_CODE", "CREATOR_GOOGLE_EMAIL", "DEVELOPER_GOOGLE_EMAIL"]) {
