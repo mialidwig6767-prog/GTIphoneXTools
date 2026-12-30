@@ -1,6 +1,6 @@
 "use strict";
 const fs=require("node:fs"),path=require("node:path");
-const {ActionRowBuilder,ButtonBuilder,ButtonStyle,ChannelSelectMenuBuilder,ChannelType,EmbedBuilder,ModalBuilder,SlashCommandBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder,ButtonBuilder,ButtonStyle}=require("discord.js");
+const {ActionRowBuilder,ButtonBuilder,ButtonStyle,ChannelSelectMenuBuilder,ChannelType,EmbedBuilder,ModalBuilder,RoleSelectMenuBuilder,SlashCommandBuilder,StringSelectMenuBuilder,TextInputBuilder,TextInputStyle}=require("discord.js");
 const OWNER=process.env.BOT_OWNER_ID||"1424314972795830282",DIR=process.env.BOT_DATA_DIR||path.join(__dirname,"data"),FILE=path.join(DIR,"blacklist.json");
 const TYPES={
 assistant:{command:"assistant-application",description:"Настроить форум заявлений ассистентов",title:"форма подачи заявление на пост ассистентов",body:"** ❗️Критерии набора.❗️**\n1. Возраст 14+ лет (без исключений)🟢\n2. Адекватность и грамотность.🟢\n3. Знание системы GTIphoneXTools.🟢\n\n***Форма подачи:***\n\n```1. Дата:\n2. Ваш тег:\n3. Ваш возраст:\n4. Почему мы должны взять именно вас?\n5. Готовы ли вы отвечать на тикеты?\n6. Насколько хорошо вы знаете систему GTIphoneXTools?\n7. Готовы ли вы получить ЧСАдминистрации если не отстоите испытательный срок?\n8. Готовы ли вы пройти обзвон?```\n\n** ❌ Заявка не рассматривается❌:**\n*1. Если составлена не по форме.🔴\n2. Если ответы на вопросы некорректные.🔴\n3. Если заявление не несет никакого смысла.🔴\n4. Если заявление скопировано.🔴*"},
