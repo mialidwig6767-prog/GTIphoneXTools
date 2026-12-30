@@ -31,6 +31,7 @@ const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const PENDING_FILE = path.join(DATA_DIR, "pending.json");
 const updates = require("./updates");
 const rolePanel = require("./role-panel");
+const applications = require("./applications");
 // A stale GITHUB_REPOSITORY (e.g. the old bkiki7784-ux/Tools) is remapped to the target repo.
 const GITHUB_REPO = updates.resolveRepo(process.env.GITHUB_REPOSITORY || process.env.GITHUB_REPO);
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
@@ -66,19 +67,28 @@ let config = readJson(CONFIG_FILE, { guildId: null, channelId: null, reviewerRol
 let pending = readJson(PENDING_FILE, {});
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.DirectMessages],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.DirectMessages, GatewayIntentBits.GuildMessages],
   partials: [Partials.Channel]
 });
 
 const commands = [
-  new SlashCommandBuilder().setName("menu").setDescription("Открыть меню управления обновлениями бота").toJSON(),
-  ...rolePanel.commands
+  new SlashCommandBuilder().setName("menu").setDescription("Open the bot management menu").toJSON(),
+  new SlashCommandBuilder().setName("update").setDescription("Build and track the latest app release").addBooleanOption(option => option.setName("force").setDescription("Build even if no app changes were detected").setRequired(false)).toJSON(),
+  new SlashCommandBuilder().setName("test-announcement").setDescription("Preview an update announcement").addIntegerOption(option => option.setName("variant").setDescription("Announcement style, from 1 to 6").setMinValue(1).setMaxValue(6).setRequired(true)).toJSON(),
+  ...rolePanel.commands,
+  ...applications.commands
 ];
 
 async function registerCommands() {
   const rest = new REST({ version: "10" }).setToken(TOKEN);
+  const names = commands.map(command => command.name);
+  if (new Set(names).size !== names.length) throw new Error("Duplicate Discord slash command names: " + names.join(", "));
   await rest.put(Routes.applicationCommands(CLIENT_ID), { body: commands });
-  console.log("Slash commands registered: " + commands.map(c => "/" + c.name).join(", "));
+  const guildIds = [...client.guilds.cache.keys()];
+  for (const guildId of guildIds) {
+    await rest.put(Routes.applicationGuildCommands(CLIENT_ID, guildId), { body: commands });
+  }
+  console.log("Registered " + commands.length + " slash commands globally and in " + guildIds.length + " guild(s): " + names.map(name => "/" + name).join(", "));
 }
 
 function isOwner(userId) {
@@ -439,6 +449,9 @@ async function refreshPendingBotRequests() {
 
 client.once("ready", () => {
   console.log(`Logged in as ${client.user.tag}`);
+  registerCommands().catch(error => console.error("Slash command registration failed:", error));
+  applications.notifyExpired(client, config).catch(error => console.error("Blacklist expiry check failed:", error));
+  setInterval(() => applications.notifyExpired(client, config).catch(error => console.error("Blacklist expiry check failed:", error)), 60_000);
   refreshPendingBotRequests();
   checkGitHubReleases();
   setInterval(checkGitHubReleases, RELEASE_POLL_MS);
@@ -448,8 +461,10 @@ rolePanel.start(client);
 
 client.on("interactionCreate", async interaction => {
   try {
+    if (await applications.handle(interaction, client, config, () => writeJson(CONFIG_FILE, config))) return;
+    if (await applications.handleBlacklist(interaction, client, config, () => writeJson(CONFIG_FILE, config))) return;
     if (await rolePanel.handle(interaction, client)) return;
-    if (interaction.isChatInputCommand() && interaction.commandName === "test_announcement") {
+    if (interaction.isChatInputCommand() && interaction.commandName === "test-announcement") {
       if (!isOwner(interaction.user.id)) {
         await interaction.reply({ content: "Тестировать объявления может только владелец бота.", ephemeral: true });
         return;
@@ -732,9 +747,19 @@ process.on("uncaughtException", error => {
   console.error("Uncaught exception:", error);
 });
 
+client.on("messageCreate", async message => {
+  if (!message.author?.bot && message.channel?.isDMBased()) {
+    try { await applications.handleMessage(message, client, config, () => writeJson(CONFIG_FILE, config)); }
+    catch (error) { console.error("Application banner upload failed:", error); await message.reply("Could not process the image. Please try again.").catch(() => {}); }
+  }
+});
+
+client.on("threadCreate", thread => {
+  applications.applyDefaultTag(thread, config, client).catch(error => console.error("Application auto-tag failed:", error));
+});
+
 require("./account-api");
 
 (async () => {
-  await registerCommands();
   await client.login(TOKEN);
 })();
