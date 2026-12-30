@@ -1650,6 +1650,7 @@ body.gti-holiday-theme .bottom-nav{border-top:1px solid #d5b45c!important;backgr
 <script>document.addEventListener('DOMContentLoaded',()=>{if(new Date().getMonth()===11)document.body.classList.add('gti-holiday-theme')});</script>
 <script src="voice-lines.js"></script>
 <style id="gti-winter-auth-screen">
+body.gti-auth-required header,body.gti-auth-required main,body.gti-auth-required .bottom-nav{visibility:hidden!important;pointer-events:none!important}
 #accountModal.gti-auth-landing{padding:0!important;align-items:stretch!important;justify-content:stretch!important;background:
  radial-gradient(ellipse at 18% 18%,rgba(190,232,255,.52),transparent 25%),
  radial-gradient(ellipse at 78% 12%,rgba(0,198,255,.48),transparent 32%),
@@ -2009,7 +2010,7 @@ async function finishGoogleRegistration(credential){
    }
    if(!data.token)throw new Error('Сервер не вернул токен входа.');
    localStorage.setItem('gtiAuthToken',data.token);
-   closeAccountModal();await loadCurrentAccount();showMessage('Регистрация через Google завершена. Добро пожаловать!');
+   await loadCurrentAccount();document.body.classList.remove('gti-auth-required');closeAccountModal();showMessage('Регистрация через Google завершена. Добро пожаловать!');
   }catch(error){accountNotice(box,error.message||'Не удалось создать аккаунт.');}
  }}]);
 }
@@ -2028,7 +2029,7 @@ async function handleGoogleCredential(credential){
   }
   if(data.needsRegistration){finishGoogleRegistration(credential);return;}
   if(!data.token)throw new Error('Сервер не вернул токен входа.');
-  localStorage.setItem('gtiAuthToken',data.token);closeAccountModal();await loadCurrentAccount();showMessage('Вход через Google выполнен.');
+  localStorage.setItem('gtiAuthToken',data.token);await loadCurrentAccount();document.body.classList.remove('gti-auth-required');closeAccountModal();showMessage('Вход через Google выполнен.');
  }catch(error){
   const message=String(error?.message||'');
   if(/cancel|cancelled|canceled|отмен/i.test(message)){
@@ -2095,14 +2096,16 @@ function showNicknameLogin(){
     const data=await gtiRequest('/api/auth/login',{method:'POST',auth:false,body:{nickname:nickname.value.trim(),password:password.value}});
     if(!data.token)throw new Error('Сервер не вернул токен входа.');
     localStorage.setItem('gtiAuthToken',data.token);
-    closeAccountModal();
     await loadCurrentAccount();
+    document.body.classList.remove('gti-auth-required');
+    closeAccountModal();
     showMessage('Вход в аккаунт выполнен.');
    }catch(error){accountNotice(box,error.message||'Не удалось войти в аккаунт.');}
   }}
  ]);
 }
 function logoutAccount(){
+ document.body.classList.add('gti-auth-required');
  localStorage.removeItem('gtiAuthToken');
  sessionStorage.removeItem('gtiAuthToken');
  gtiCurrentUser=null;
@@ -2380,6 +2383,7 @@ function openAccountTab(btn){
 
 function navigate(id,btn){
  if(window.__gtiRepeatTrainingActive&&!window.__gtiTrainingNavigating)return;
+ if(!gtiCurrentUser){showGoogleAccountMenu();return;}
  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
  const target=document.getElementById(id);
  if(!target)return;
