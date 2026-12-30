@@ -15,5 +15,9 @@ if (new Set(names).size !== names.length) throw new Error("Duplicate command nam
 for (const name of names) if (!/^[a-z0-9_-]{1,32}$/.test(name)) throw new Error("Invalid Discord command name: " + name);
 const required = ["menu","update","test-announcement","panel","setuppanel","assistant-application","media-application","blacklist"];
 for (const name of required) if (!names.includes(name)) throw new Error("Missing required command: " + name);
+for (const name of ["issue-blacklist","remove-blacklist","configure-blacklist-role","set-blacklist-log-channel"]) assert.equal(names.includes(name),false,"Legacy command must not be registered: /"+name);
+assert.equal(applications.duration("7D").label,"7 дней");
+assert.equal(applications.duration("1M").label,"1 месяц");
+assert.equal(applications.duration("1Y").label,"1 год");
 assert.equal(applications.blacklistAnnouncement("123456789012345","Admin","Причина теста","7 дней"),"**<@123456789012345> был(а) снят(а) с поста Admin и получил(а) чёрный список по причине** ``Причина теста``**, чёрный список на** ``7 дней``");
 console.log("Validated " + names.length + " unique Discord slash commands and exact blacklist message format: " + names.map(name => "/" + name).join(", "));
