@@ -1827,6 +1827,7 @@ body.gti-holiday-theme .bottom-nav{border-top:1px solid #d5b45c!important;backgr
   <div class="setting" role="button" tabindex="0" onclick="window.gtiStartOnboarding()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.gtiStartOnboarding()}"><span class="symbol">🎓</span><strong>Открыть помощника</strong><span class="setting-value">Повторить обучение ›</span></div>
   <div class="setting" onclick="showMessage('GTIphonexTools — инструменты для iPhone.')"><span class="symbol">ⓘ</span><strong>О приложении</strong><span class="setting-value">›</span></div>
  </div>
+  <button class="danger" onclick="logoutAccount()">↪　Выйти из аккаунта</button>
  <button class="danger" onclick="showMessage('Очистка данных пока не подключена.')">▤　Очистить данные</button>
  
 </section>
@@ -2018,25 +2019,52 @@ async function runGoogleAccountFlow(box,status,mode){
  }
 }
 async function showGoogleAccountMenu(){
- const box=accountModal('Аккаунт GTIphoneXTools','Подтверди личность через Google. Если аккаунта ещё нет, после проверки откроется форма с никнеймом и паролем.');
- accountNotice(box,'Новый пользователь сначала подтверждает Google, затем указывает игровой никнейм и личный пароль. Для создателя и разработчика дополнительно проверяются разрешённый Google email и регистрационный код.');
- const googleHost=document.createElement('div');googleHost.id='gtiGoogleButton';googleHost.style.cssText='display:flex;justify-content:center;min-height:44px;margin:12px 0';box.appendChild(googleHost);
- const status=accountNotice(box,'Выбери действие ниже.');
- if(window.Capacitor?.isNativePlatform?.()){
-  accountButtons(box,[
-   {label:'Зарегистрироваться через Google',primary:true,action:()=>runGoogleAccountFlow(box,status,'register')},
-   {label:'Войти через Google',action:()=>runGoogleAccountFlow(box,status,'login')},
-   {label:'Закрыть',action:closeAccountModal}
-  ]);
- }else{
-  accountButtons(box,[{label:'Закрыть',primary:true,action:closeAccountModal}]);
-  try{
-   await loadGoogleIdentity();
-   window.google.accounts.id.initialize({client_id:GTI_GOOGLE_WEB_CLIENT_ID,callback:response=>handleGoogleCredential(response.credential),auto_select:false,cancel_on_tap_outside:true});
-   window.google.accounts.id.renderButton(googleHost,{theme:'filled_black',size:'large',shape:'pill',text:'signup_with',width:280,locale:'ru'});
-   status.textContent='Нажми кнопку Google, чтобы зарегистрироваться или войти.';
-  }catch(error){status.textContent=error.message||'Не удалось загрузить Google Sign-In.';}
- }
+  const box=accountModal('Регистрация аккаунта','Подтверди личность через Google. Если аккаунта ещё нет, после проверки откроется форма с никнеймом и паролем.');
+  accountNotice(box,'Новый пользователь сначала подтверждает Google, затем указывает игровой никнейм и личный пароль. Для создателя и разработчика дополнительно проверяются разрешённый Google email и регистрационный код.');
+  const googleHost=document.createElement('div');googleHost.id='gtiGoogleButton';googleHost.style.cssText='display:flex;justify-content:center;min-height:44px;margin:12px 0';box.appendChild(googleHost);
+  const status=accountNotice(box,'Выбери действие ниже.');
+  if(window.Capacitor?.isNativePlatform?.()){
+   accountButtons(box,[
+    {label:'Зарегистрироваться через Google',primary:true,action:()=>runGoogleAccountFlow(box,status,'register')},
+    {label:'Войти в созданный аккаунт',action:showNicknameLogin},
+    {label:'Закрыть',action:closeAccountModal}
+   ]);
+  }else{
+   accountButtons(box,[
+    {label:'Войти в созданный аккаунт',primary:true,action:showNicknameLogin},
+    {label:'Закрыть',action:closeAccountModal}
+   ]);
+   try{
+    await loadGoogleIdentity();
+    window.google.accounts.id.initialize({client_id:GTI_GOOGLE_WEB_CLIENT_ID,callback:response=>handleGoogleCredential(response.credential),auto_select:false,cancel_on_tap_outside:true});
+    window.google.accounts.id.renderButton(googleHost,{theme:'filled_black',size:'large',shape:'pill',text:'signup_with',width:280,locale:'ru'});
+    status.textContent='Нажми кнопку Google, чтобы зарегистрироваться.';
+   }catch(error){status.textContent=error.message||'Не удалось загрузить Google Sign-In.';}
+  }
+}
+function showNicknameLogin(){
+ const box=accountModal('Вход в аккаунт','Введи игровой никнейм и пароль, которые указал при регистрации.');
+ const nickname=accountField(box,'Игровой никнейм','Например: Ivan_Ivanov');
+ const password=accountField(box,'Пароль','Твой личный пароль','password');
+ accountButtons(box,[
+  {label:'Назад',action:showGoogleAccountMenu},
+  {label:'Войти',primary:true,action:async()=>{
+   if(!nickname.value.trim()||!password.value)return accountNotice(box,'Введи игровой никнейм и пароль.');
+   try{
+    const data=await gtiRequest('/api/auth/login',{method:'POST',auth:false,body:{nickname:nickname.value.trim(),password:password.value}});
+    if(!data.token)throw new Error('Сервер не вернул токен входа.');
+    localStorage.setItem('gtiAuthToken',data.token);
+    closeAccountModal();
+    await loadCurrentAccount();
+    showMessage('Вход в аккаунт выполнен.');
+   }catch(error){accountNotice(box,error.message||'Не удалось войти в аккаунт.');}
+  }}
+ ]);
+}
+function logoutAccount(){
+ localStorage.removeItem('gtiAuthToken');
+ gtiCurrentUser=null;
+ showGoogleAccountMenu();
 }
 async function loadCurrentAccount(){
  const token=gtiToken();
