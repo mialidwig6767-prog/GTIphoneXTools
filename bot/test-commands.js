@@ -14,4 +14,4 @@ if (new Set(names).size !== names.length) throw new Error("Duplicate command nam
 for (const name of names) if (!/^[a-z0-9_-]{1,32}$/.test(name)) throw new Error("Invalid Discord command name: " + name);
 const required = ["menu","update","test-announcement","panel","setuppanel","assistant-application","media-application","issue-blacklist","remove-blacklist","set-blacklist-log-channel","configure-blacklist-role"];
 for (const name of required) if (!names.includes(name)) throw new Error("Missing required command: " + name);
-console.log("Validated " + names.length + " unique Discord slash commands: " + names.map(name => "/" + name).join(", "));
+assert.equal(applications.blacklistAnnouncement("123456789012345","Admin","Причина теста","7 дней"),"**<@123456789012345> был снят с поста Admin и получил(а) чёрный список по причине** ```Причина теста``` **, чёрный список на** ```7 дней```");\nconsole.log("Validated " + names.length + " unique Discord slash commands and exact blacklist message format: " + names.map(name => "/" + name).join(", "));
