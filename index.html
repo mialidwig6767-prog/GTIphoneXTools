@@ -1948,9 +1948,10 @@ async function gtiRequest(path,options={}){
 }
 function closeAccountModal(){document.getElementById('accountModal').classList.remove('show')}
 function accountModal(title,hint){
- const bg=document.getElementById('accountModal'),box=document.getElementById('accountModalContent');box.innerHTML='';
- const h=document.createElement('h3');h.textContent=title;box.appendChild(h);
- if(hint){const p=document.createElement('p');p.className='hint';p.textContent=hint;box.appendChild(p)}
+ const bg=document.getElementById('accountModal'),box=document.getElementById('accountModalContent');
+ bg.classList.remove('gti-auth-landing');box.classList.remove('gti-auth-landing-content');box.innerHTML='';
+ if(title){const h=document.createElement('h3');h.textContent=title;box.appendChild(h);}
+ if(hint){const p=document.createElement('p');p.className='hint';p.textContent=hint;box.appendChild(p);}
  bg.classList.add('show');return box;
 }
 function accountField(box,label,placeholder,type='text'){
