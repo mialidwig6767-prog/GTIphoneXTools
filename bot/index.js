@@ -72,6 +72,7 @@ const client = new Client({
 });
 
 const commands = [
+  new SlashCommandBuilder().setName("help").setDescription("Show all bot commands and how to use them").toJSON(),
   new SlashCommandBuilder().setName("menu").setDescription("Open the bot management menu").toJSON(),
   new SlashCommandBuilder().setName("update").setDescription("Build and track the latest app release").addBooleanOption(option => option.setName("force").setDescription("Build even if no app changes were detected").setRequired(false)).toJSON(),
   new SlashCommandBuilder().setName("test-announcement").setDescription("Preview an update announcement").addIntegerOption(option => option.setName("variant").setDescription("Announcement style, from 1 to 6").setMinValue(1).setMaxValue(6).setRequired(true)).toJSON(),
@@ -484,6 +485,42 @@ client.on("interactionCreate", async interaction => {
         allowedMentions: { parse: [] },
         ephemeral: true
       });
+      return;
+    }
+
+    if (interaction.isChatInputCommand() && interaction.commandName === "help") {
+      const help = new EmbedBuilder()
+        .setColor(0xD4AF37)
+        .setTitle("📖 GTIphoneXTools | Справка по командам")
+        .setDescription("Здесь собраны все slash-команды бота и краткая инструкция. Введите команду через **/** в чате Discord.")
+        .addFields(
+          { name: "👤 Общие команды", value: [
+            "`/help` — показать эту справку.",
+            "`/menu` — открыть панель управления публикациями и настройками."
+          ].join("\\n") },
+          { name: "📦 Обновления", value: [
+            "`/update` — запустить сборку приложения и отслеживать GitHub Actions. Только Создатель.",
+            "`/update force:true` — запустить сборку принудительно, даже если новых изменений приложения не найдено. Только Создатель.",
+            "`/test-announcement variant:<1–6>` — посмотреть тестовый вариант объявления. Выберите номер стиля от 1 до 6. Только Создатель."
+          ].join("\\n") },
+          { name: "🎭 Панель ролей", value: [
+            "`/panel` — отправить или открыть панель выбора ролей для участников сервера.",
+            "`/setuppanel` — настроить канал панели, роли и параметры заявок. Используйте интерактивные меню, которые покажет бот."
+          ].join("\\n") },
+          { name: "📝 Заявки", value: [
+            "`/assistant-application` — настроить форум заявок на должность ассистента.",
+            "`/media-application` — настроить форум заявок в Media Team.",
+            "Для настройки выберите форум и следуйте дальнейшим подсказкам бота. Только Создатель."
+          ].join("\\n") },
+          { name: "🚫 Чёрный список", value: [
+            "`/issue-blacklist` — добавить пользователя в ЧС; заполните ник, Discord ID, причину, срок (например, 7D, 1M или 1Y) и амнистию (Да/Нет).",
+            "`/remove-blacklist` — снять ЧС по Discord ID.",
+            "`/set-blacklist-log-channel` — выбрать текстовый канал для уведомлений о выдаче, снятии и истечении ЧС.",
+            "Все три команды доступны только Создателю."
+          ].join("\\n") }
+        )
+        .setFooter({ text: "Если команда не отображается, попробуйте перезапустить Discord или подождать обновления списка команд." });
+      await interaction.reply({ embeds: [help], ephemeral: true });
       return;
     }
 
