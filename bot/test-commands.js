@@ -1,6 +1,7 @@
 "use strict";
 const rolePanel = require("./role-panel");
 const applications = require("./applications");
+const assert = require("node:assert/strict");
 const { SlashCommandBuilder } = require("discord.js");
 const commands = [
   new SlashCommandBuilder().setName("menu").setDescription("Open the bot management menu").toJSON(),
