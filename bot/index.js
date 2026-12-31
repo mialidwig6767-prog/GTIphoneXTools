@@ -31,7 +31,7 @@ const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const PENDING_FILE = path.join(DATA_DIR, "pending.json");
 const updates = require("./updates");
 const rolePanel = require("./role-panel");
-const applications = require("./applications");
+const applications = require("./applications");\nconst recruitment = require("./recruitment");
 // A stale GITHUB_REPOSITORY (e.g. the old bkiki7784-ux/Tools) is remapped to the target repo.
 const GITHUB_REPO = updates.resolveRepo(process.env.GITHUB_REPOSITORY || process.env.GITHUB_REPO);
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
@@ -39,7 +39,7 @@ const github = updates.makeGitHub({ repo: GITHUB_REPO, token: GITHUB_TOKEN });
 const RELEASE_POLL_MS = 90_000;
 const RUN_POLL_MS = Number(process.env.RUN_POLL_MS || 15_000);
 const RUN_MAX_MS = 75 * 60_000;
-const publishing = new Set();
+const publishing = new Set();\nconst pendingNews = new Map();
 let updateInProgress = false;
 
 if (!TOKEN || !CLIENT_ID) {
@@ -75,7 +75,7 @@ const commands = [
   new SlashCommandBuilder().setName("help").setDescription("Show all bot commands and how to use them").toJSON(),
   new SlashCommandBuilder().setName("menu").setDescription("Open the bot management menu").toJSON(),
   new SlashCommandBuilder().setName("update").setDescription("Build and track the latest app release").addBooleanOption(option => option.setName("force").setDescription("Build even if no app changes were detected").setRequired(false)).toJSON(),
-  new SlashCommandBuilder().setName("test-announcement").setDescription("Preview an update announcement").addIntegerOption(option => option.setName("variant").setDescription("Announcement style, from 1 to 6").setMinValue(1).setMaxValue(6).setRequired(true)).toJSON(),
+  new SlashCommandBuilder().setName("test-announcement").setDescription("Preview an update announcement").addIntegerOption(option => option.setName("variant").setDescription("Announcement style, from 1 to 6").setMinValue(1).setMaxValue(6).setRequired(true)).toJSON(),\n  new SlashCommandBuilder().setName("news").setDescription("Создать официальную новость XenoCore | HQ").addStringOption(option => option.setName("title").setDescription("Заголовок новости").setMaxLength(100).setRequired(true)).addStringOption(option => option.setName("text").setDescription("Что обновлено и что важно знать пользователям").setMaxLength(3500).setRequired(true)).addChannelOption(option => option.setName("channel").setDescription("Канал публикации (необязательно)").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(false)).toJSON(),
   ...rolePanel.commands,
   ...applications.commands
 ];
@@ -451,7 +451,7 @@ async function refreshPendingBotRequests() {
 client.once("ready", () => {
   console.log(`Logged in as ${client.user.tag}`);
   registerCommands().catch(error => console.error("Slash command registration failed:", error));
-  applications.notifyExpired(client, config).catch(error => console.error("Blacklist expiry check failed:", error));
+  applications.notifyExpired(client, config).catch(error => console.error("Blacklist expiry check failed:", error));\n  recruitment.start(client, config);
   setInterval(() => applications.notifyExpired(client, config).catch(error => console.error("Blacklist expiry check failed:", error)), 60_000);
   refreshPendingBotRequests();
   checkGitHubReleases();
@@ -516,13 +516,13 @@ client.on("interactionCreate", async interaction => {
           { name: "📦 Обновления", value: [
             "`/update` — запустить сборку приложения и отслеживать GitHub Actions. Только Создатель.",
             "`/update force:true` — запустить сборку принудительно, даже если новых изменений приложения не найдено. Только Создатель.",
-            "`/test-announcement variant:<1–6>` — посмотреть тестовый вариант объявления. Выберите номер стиля от 1 до 6. Только Создатель."
+            "`/test-announcement variant:<1–6>` — посмотреть тестовый вариант объявления. Выберите номер стиля от 1 до 6. Только Создатель.",\n            "`/news title:<заголовок> text:<описание> channel:<канал>` — подготовить и опубликовать официальную новость после предпросмотра. Только Создатель."
           ].join("\n") },
           { name: "🎭 Панель ролей", value: [
             "`/panel` — отправить или открыть панель выбора ролей для участников сервера.",
             "`/setuppanel` — настроить канал панели, роли и параметры заявок. Используйте интерактивные меню, которые покажет бот."
           ].join("\n") },
-          { name: "📝 Заявки", value: [
+          { name: "📰 Новости", value: "`/news` — создать официальную новость о новых функциях, изменениях и правилах. Бот показывает предпросмотр и публикует только после подтверждения. Только Создатель." },\n          { name: "📝 Заявки", value: [
             "`/assistant-application` — настроить форум заявок на должность ассистента.",
             "`/media-application` — настроить форум заявок в Media Team.",
             "Для настройки выберите форум и следуйте дальнейшим подсказкам бота. Только Создатель."
@@ -537,7 +537,7 @@ client.on("interactionCreate", async interaction => {
       return;
     }
 
-    if (interaction.isChatInputCommand() && interaction.commandName === "update") {
+    if (interaction.isChatInputCommand() && interaction.commandName === "news") {\n      const title = interaction.options.getString("title", true).trim();\n      const body = interaction.options.getString("text", true).trim();\n      const selected = interaction.options.getChannel("channel");\n      const channelId = selected?.id || config.newsChannelId || config.channelId;\n      const channel = channelId ? await client.channels.fetch(channelId).catch(() => null) : null;\n      if (!channel?.isTextBased() || !channel.guild || channel.guild.id !== interaction.guildId) {\n        await interaction.reply({ content: "Не найден канал новостей. Укажите канал через параметр channel.", ephemeral: true }); return;\n      }\n      pendingNews.set(interaction.user.id, { title, body, channelId, guildId: interaction.guildId, createdAt: new Date().toISOString() });\n      const preview = new EmbedBuilder().setColor(0xD4AF37).setTitle("📣 " + title).setDescription(body).setFooter({ text: "XenoCore | HQ • Официальные новости" }).setTimestamp();\n      await interaction.reply({ content: "Предпросмотр новости. Проверьте текст перед публикацией в <#" + channelId + ">.", embeds: [preview], components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("news:publish").setLabel("Опубликовать").setStyle(ButtonStyle.Success), new ButtonBuilder().setCustomId("news:cancel").setLabel("Отменить").setStyle(ButtonStyle.Secondary))], ephemeral: true, allowedMentions: { parse: [] } }); return;\n    }\n    if (interaction.isButton() && ["news:publish", "news:cancel"].includes(interaction.customId)) {\n      if (!isOwner(interaction.user.id)) { await interaction.reply({ content: "Публиковать новости может только Создатель.", ephemeral: true }); return; }\n      const item = pendingNews.get(interaction.user.id);\n      if (!item) { await interaction.reply({ content: "Черновик новости не найден. Создайте /news заново.", ephemeral: true }); return; }\n      if (interaction.customId === "news:cancel") { pendingNews.delete(interaction.user.id); await interaction.update({ content: "Публикация отменена.", embeds: [], components: [] }); return; }\n      const target = await client.channels.fetch(item.channelId).catch(() => null);\n      if (!target?.isTextBased() || !target.guild || target.guild.id !== item.guildId) { await interaction.reply({ content: "Канал новостей недоступен. Создайте новость заново.", ephemeral: true }); return; }\n      const embed = new EmbedBuilder().setColor(0xD4AF37).setTitle("📣 " + item.title).setDescription(item.body).setFooter({ text: "XenoCore | HQ • Официальные новости" }).setTimestamp(new Date(item.createdAt));\n      await target.send({ embeds: [embed], allowedMentions: { parse: [] } }); pendingNews.delete(interaction.user.id);\n      await interaction.update({ content: "✅ Новость опубликована в <#" + item.channelId + ">.", embeds: [], components: [] }); return;\n    }\n\n    if (interaction.isChatInputCommand() && interaction.commandName === "update") {
       await handleUpdateCommand(interaction);
       return;
     }
