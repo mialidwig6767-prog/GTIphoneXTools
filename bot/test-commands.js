@@ -20,6 +20,7 @@ const required = ["help","news","menu","update","test-announcement","panel","set
 for (const name of required) if (!names.includes(name)) throw new Error("Missing required command: " + name);
 assert.equal(applications.blacklistAnnouncement("123456789012345","Admin","Причина теста","7 дней"),"**<@123456789012345> был снят с поста Admin и получил(а) чёрный список по причине** ```Причина теста``` **, чёрный список на** ```7 дней```");
 const detailed = Array.from({ length: 8 }, (_, i) => (i + 1) + ". I understand the responsibilities, will communicate clearly, answer requests carefully, follow team rules and complete assigned tasks on time with the rest of the team.");
-assert.ok(recruitment.score(detailed.join("\n")) >= 75, "A complete structured application should reach the default trust threshold.");
+assert.equal(recruitment.evaluateApplication(detailed.join("\n"), "assistant").complete, true, "All eight numbered fields should be recognized as complete.");
+assert.ok(recruitment.score(detailed.join("\n")) < 75, "Repeated generic answers should not pass the trust threshold solely because every field is filled.");
 assert.ok(recruitment.score("Hi, please accept me.") < 75, "A very short application should score below the default threshold.");
 console.log("Validated " + names.length + " unique Discord slash commands, recruitment scoring and blacklist message format: " + names.map(name => "/" + name).join(", "));
