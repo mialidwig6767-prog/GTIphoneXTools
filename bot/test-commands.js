@@ -19,7 +19,7 @@ for (const name of names) if (!/^[a-z0-9_-]{1,32}$/.test(name)) throw new Error(
 const required = ["help","news","menu","update","test-announcement","panel","setuppanel","assistant-application","media-application","blacklist"];
 for (const name of required) if (!names.includes(name)) throw new Error("Missing required command: " + name);
 assert.equal(applications.blacklistAnnouncement("123456789012345","Admin","Причина теста","7 дней"),"**<@123456789012345> был снят с поста Admin и получил(а) чёрный список по причине** ```Причина теста``` **, чёрный список на** ```7 дней```");
-const detailed = Array.from({ length: 8 }, (_, i) => (i + 1) + ". I understand the responsibilities, will communicate clearly, answer requests carefully, follow team rules and complete assigned tasks on time with the rest of the team.");
+const detailed = ["1. Дата: 31.12.2026", "2. Ваш тег: Test_User", "3. Ваш возраст: 18", ...Array.from({ length: 5 }, (_, i) => (i + 4) + ". I understand the responsibilities, will communicate clearly, answer requests carefully, follow team rules and complete assigned tasks on time with the rest of the team.")];
 assert.equal(recruitment.evaluateApplication(detailed.join("\n"), "assistant").complete, true, "All eight numbered fields should be recognized as complete.");
 assert.ok(recruitment.score(detailed.join("\n")) < 75, "Repeated generic answers should not pass the trust threshold solely because every field is filled.");
 assert.ok(recruitment.score("Hi, please accept me.") < 75, "A very short application should score below the default threshold.");
