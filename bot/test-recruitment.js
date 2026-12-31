@@ -23,4 +23,9 @@ assert.equal(r.evaluateApplication(assistant.replace(/8\. Готовы[^\n]*/,""
 assert.equal(r.evaluateApplication(assistant.replace("18","13"),"assistant").complete,false);
 assert.equal(r.evaluateApplication(media.replace("Монтаж","Игры"),"media").complete,false);
 assert.notEqual(a.score,m.score);
+
+const copied="Я помогал участникам разбираться с настройками системы и могу привести конкретные примеры решений. Я умею спокойно объяснять сложные действия и доводить обращения до результата.";
+const nearCopy="Я помогал участникам разбираться с настройками системы и могу привести конкретные примеры решений. Я умею спокойно объяснять сложные действия и доводить обращения до результата.";
+assert.equal(r.substantiveSimilarity(copied,nearCopy),1,"A full substantive answer copy should be detected.");
+assert.ok(r.substantiveSimilarity(copied,"Я люблю работать в команде, изучать новые инструменты и помогать людям решать разные вопросы.")<0.88,"Generic shared words must not count as a copied answer.");
 console.log("Recruitment validation tests passed:",{assistant:a.score,media:m.score});
