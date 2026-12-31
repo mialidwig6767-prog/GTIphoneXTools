@@ -462,6 +462,12 @@ rolePanel.start(client);
 
 client.on("interactionCreate", async interaction => {
   try {
+    // All slash commands are reserved for the bot creator. Public panel buttons
+    // and select menus remain available according to their own permission checks.
+    if (interaction.isChatInputCommand() && !isOwner(interaction.user.id)) {
+      await interaction.reply({ content: "⛔ Команды бота доступны только Создателю.", ephemeral: true });
+      return;
+    }
     if (await applications.handle(interaction, client, config, () => writeJson(CONFIG_FILE, config))) return;
     if (await applications.handleBlacklist(interaction, client, config, () => writeJson(CONFIG_FILE, config))) return;
     if (interaction.isButton() && interaction.customId?.startsWith("dm:delete:")) {
