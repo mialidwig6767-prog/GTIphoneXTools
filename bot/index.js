@@ -837,7 +837,7 @@ process.on("uncaughtException", error => {
 client.on("messageCreate", async message => {
   if (!message.author?.bot && message.channel?.isDMBased()) {
     try { await applications.handleMessage(message, client, config, () => writeJson(CONFIG_FILE, config)); }
-    catch (error) { console.error("Application banner upload failed:", error); await message.reply("Could not process the image. Please try again.").catch(() => {}); }
+    catch (error) { console.error("Application banner upload failed:", error); await message.reply({content:"Could not process the image. Please try again.",components:[applications.dmDeleteRow(message.author.id)]}).catch(() => {}); }
   }
 });
 
