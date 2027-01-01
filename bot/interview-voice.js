@@ -93,7 +93,7 @@ function createVoiceService({ apiKey = process.env.OPENAI_API_KEY } = {}) {
         session: {
           type: "realtime",
           output_modalities: ["audio"],
-          audio: { output: { format: { type: "audio/pcm", rate: 24000 }, voice: process.env.INTERVIEW_TTS_VOICE || "marin" } },
+          audio: { output: { format: { type: "audio/pcm", rate: 24000 }, voice: process.env.INTERVIEW_TTS_VOICE || "cedar" } },
           instructions: "Ты — ИИ-голос администратора XenoCore | HQ. Говори на русском языке дружелюбным, уверенным мужским голосом администратора: тепло, спокойно, чётко и естественно, без роботизированной монотонности. Зачитывай только переданный текст дословно, не добавляй вопросы, комментарии или новые сведения. Не торопись; делай короткие естественные паузы между предложениями."
         }
       });
