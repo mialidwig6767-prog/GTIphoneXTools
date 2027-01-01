@@ -106,14 +106,14 @@ async function evaluateInterviewWithAI(kind, answers, apiKey = process.env.OPENA
           strict: true,
           schema: {
             type: "object",
-            properties: { results: { type: "array", items: { type: "object", properties: { id: { type: "string" }, points: { type: "number", enum: [0, 0.5, 1] }, reason: { type: "string" } }, required: ["id", "points", "reason"], additionalProperties: false } } },
-            required: ["results"],
+            properties: { results: { type: "array", items: { type: "object", properties: { id: { type: "string" }, points: { type: "number", enum: [0, 0.5, 1] }, reason: { type: "string" } }, required: ["id", "points", "reason"], additionalProperties: false } }, recommendation: { type: "string" } },
+            required: ["results", "recommendation"],
             additionalProperties: false
           }
         }
       },
       messages: [
-        { role: "system", content: "Ты оцениваешь ответы на собеседовании. Оценивай смысл, а не точное совпадение формулировок: корректный пересказ получает полный балл. Для каждого вопроса выставь ровно 1, 0.5 или 0. 1 = ответ полно и правильно покрывает критерии; 0.5 = частично правильный ответ; 0 = неправильный или отсутствующий ответ. Не додумывай факты. Для каждого ответа дай краткое объяснение на русском. Верни JSON вида {\"results\":[{\"id\":\"...\",\"points\":1,\"reason\":\"...\"}]}. Не делай вывод о назначении кандидата." },
+        { role: "system", content: "Ты оцениваешь ответы на собеседовании. Оценивай смысл, а не точное совпадение формулировок: корректный пересказ получает полный балл. Для каждого вопроса выставь ровно 1, 0.5 или 0. 1 = ответ полно и правильно покрывает критерии; 0.5 = частично правильный ответ; 0 = неправильный или отсутствующий ответ. Не додумывай факты. Для каждого ответа дай краткое объяснение на русском. Верни JSON вида {\"results\":[{\"id\":\"...\",\"points\":1,\"reason\":\"...\"}]}. Не делай вывод о назначении кандидата. Дополнительно дай краткую рекомендацию руководству: какие сильные стороны видны и что стоит уточнить. Рекомендация не должна звучать как окончательное решение." },
         { role: "user", content: JSON.stringify({ role: track.label, questions: rubric }) }
       ]
     })
@@ -135,7 +135,7 @@ async function evaluateInterviewWithAI(kind, answers, apiKey = process.env.OPENA
   });
   if (details.some(x => x.points === null)) throw new Error("Interview AI did not return a valid score for all 15 questions.");
   const total = details.reduce((sum, item) => sum + item.points, 0);
-  return { kind, label: track.label, maxPoints: 15, passThreshold: 8.5, total, passedThreshold: total >= 8.5, details, assessedAt: new Date().toISOString(), assessmentSource: "openai-advisory" };
+  return { kind, label: track.label, maxPoints: 15, passThreshold: 8.5, total, passedThreshold: total >= 8.5, details, assessedAt: new Date().toISOString(), assessmentSource: "openai-advisory", recommendation: String(parsed.recommendation || "Требуется ручная оценка руководства.") };
 }
 
 module.exports = { INTERVIEW_TRACKS, getTrack, scoreAnswer, evaluateInterview, evaluateInterviewWithAI };
