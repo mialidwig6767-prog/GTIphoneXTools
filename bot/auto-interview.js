@@ -188,6 +188,24 @@ async function sendCandidateDm(userId, decision, kind) {
   } catch (error) { console.warn("Auto Interview candidate DM could not be delivered:", error.message); }
 }
 
+async function sendAbsentPrompt(userId) {
+  const candidate = state.candidates[userId];
+  if (!candidate) return;
+  candidate.attendConfirmedAt = null;
+  candidate.attendPromptExpiresAt = Date.now() + 300000;
+  save();
+  try {
+    const user = await clientRef.users.fetch(userId);
+    await user.send({
+      content: "⏳ Вас не удалось вызвать на собеседование XenoCore | HQ. Готовы пройти его сейчас? Нажмите «Я готов» в течение 5 минут и подключитесь к голосовому каналу ожидания собеседования.",
+      components: [new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("interview:attend:" + userId).setLabel("Я готов").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("dm:delete:" + userId).setLabel("🗑️").setStyle(ButtonStyle.Danger)
+      )]
+    });
+  } catch (error) { console.warn("Auto Interview absent-candidate DM could not be delivered:", error.message); }
+}
+
 async function interviewCandidate(candidate, channels, voice) {
   const guild = await clientRef.guilds.fetch(candidate.guildId);
   const member = await guild.members.fetch(candidate.userId).catch(() => null);
@@ -254,13 +272,14 @@ async function runCycle(guild, channels) {
       if (outcome.absent) absent.push(userId);
     }
     if (absent.length) {
-      await channels.reports.send({ content: "⏳ Не удалось вызвать следующих кандидатов: " + absent.map(id => "<@" + id + ">").join(", ") + ". Напишите сюда в течение 5 минут, если готовы пройти собеседование сейчас.", allowedMentions: { parse: [], users: absent } });
-      const messages = await channels.reports.awaitMessages({ filter: m => absent.includes(m.author.id) && !m.author.bot, time: 300000, max: absent.length }).catch(() => null);
-      const replied = new Set([...(messages?.values?.() || [])].map(m => m.author.id));
-      for (const userId of replied) {
+      await Promise.all(absent.map(sendAbsentPrompt));
+      await new Promise(resolve => setTimeout(resolve, 300000));
+      for (const userId of absent) {
         const c = state.candidates[userId];
-        if (!c || c.status !== "absent") continue;
-        c.status = "queued"; save();
+        if (!c || c.status !== "absent" || !c.attendConfirmedAt || Date.now() > c.attendPromptExpiresAt) continue;
+        const member = await guild.members.fetch(userId).catch(() => null);
+        if (!member || member.voice.channelId !== channels.waiting.id) { c.attendConfirmedAt = null; save(); continue; }
+        c.status = "queued"; c.attendConfirmedAt = null; save();
         await interviewCandidate(c, channels, voice);
       }
     }
@@ -294,6 +313,18 @@ async function tick() {
 async function handle(interaction) {
   const id = String(interaction.customId || "");
   if (!id.startsWith("interview:")) return false;
+  if (id.startsWith("interview:attend:")) {
+    const userId = id.split(":")[2];
+    if (interaction.user.id !== userId) { await interaction.deferUpdate(); return true; }
+    const candidate = state.candidates[userId];
+    if (!candidate || candidate.status !== "absent" || !candidate.attendPromptExpiresAt || Date.now() > candidate.attendPromptExpiresAt) {
+      await interaction.update({ content: "⏰ Время подтверждения истекло или вызов уже закрыт.", components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("dm:delete:" + userId).setLabel("🗑️").setStyle(ButtonStyle.Danger))] });
+      return true;
+    }
+    candidate.attendConfirmedAt = Date.now(); save();
+    await interaction.update({ content: "✅ Подтверждение получено. Подключитесь к голосовому каналу ожидания собеседования. Бот проверит ваше присутствие до истечения 5 минут.", components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("dm:delete:" + userId).setLabel("🗑️").setStyle(ButtonStyle.Danger))] });
+    return true;
+  }
   if (!isOwner(interaction.user.id) && !id.startsWith("interview:decision:")) {
     await interaction.reply({ content: "Настраивать и запускать Auto Interview может только Создатель.", ephemeral: true }); return true;
   }
