@@ -40,7 +40,7 @@ async function transcribePcm(pcm, apiKey, model = process.env.INTERVIEW_STT_MODE
   form.append("languages[]", "ru");
   form.append("prompt", "Русская речь на собеседовании для GTIphoneXTools. Названия: XenoCore, Assistant, Media, GTIphoneXTools.");
   const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
-    method: "POST", headers: { Authorization: "Bearer " + apiKey }, body: form
+    method: "POST", headers: { Authorization: "Bearer " + apiKey }, body: form, signal: AbortSignal.timeout(60000)
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error("Speech transcription failed (" + response.status + "): " + String(payload.error?.message || "unknown error").slice(0, 250));
