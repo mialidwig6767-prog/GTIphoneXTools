@@ -3,7 +3,13 @@ name: Auto Interview CI
 on:
   push:
     branches:
-      - feat/xenocore-auto-interview
+      - "**"
+    paths:
+      - "bot/**"
+      - ".github/workflows/auto-interview-ci.yml"
+  pull_request:
+    branches:
+      - "**"
     paths:
       - "bot/**"
       - ".github/workflows/auto-interview-ci.yml"
