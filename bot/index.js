@@ -458,7 +458,7 @@ client.once("ready", () => {
   registerCommands().catch(error => console.error("Slash command registration failed:", error));
   applications.notifyExpired(client, config).catch(error => console.error("Blacklist expiry check failed:", error));
   recruitment.start(client, config);
-  interview.start(client, { isReviewer });
+  interview.start(client, { isReviewer, reviewerRoleIds: config.reviewerRoleIds || [] });
   setInterval(() => applications.notifyExpired(client, config).catch(error => console.error("Blacklist expiry check failed:", error)), 60_000);
   refreshPendingBotRequests();
   checkGitHubReleases();
