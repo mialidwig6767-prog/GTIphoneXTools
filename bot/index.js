@@ -33,6 +33,7 @@ const updates = require("./updates");
 const rolePanel = require("./role-panel");
 const applications = require("./applications");
 const recruitment = require("./recruitment");
+const interview = require("./auto-interview");
 // A stale GITHUB_REPOSITORY (e.g. the old bkiki7784-ux/Tools) is remapped to the target repo.
 const GITHUB_REPO = updates.resolveRepo(process.env.GITHUB_REPOSITORY || process.env.GITHUB_REPO);
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
@@ -122,7 +123,8 @@ function menuPayload() {
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId("menu:settings").setLabel("Настройка").setStyle(ButtonStyle.Secondary).setEmoji("⚙️"),
-    new ButtonBuilder().setCustomId("menu:bot-requests").setLabel("Заявки на обновления от бота").setStyle(ButtonStyle.Primary).setEmoji("🤖")
+    new ButtonBuilder().setCustomId("menu:bot-requests").setLabel("Заявки на обновления от бота").setStyle(ButtonStyle.Primary).setEmoji("🤖"),
+    new ButtonBuilder().setCustomId("menu:interview").setLabel("Auto Interview").setStyle(ButtonStyle.Success).setEmoji("🎙️")
   );
   return { embeds: [embed], components: [row], ephemeral: true };
 }
@@ -456,6 +458,7 @@ client.once("ready", () => {
   registerCommands().catch(error => console.error("Slash command registration failed:", error));
   applications.notifyExpired(client, config).catch(error => console.error("Blacklist expiry check failed:", error));
   recruitment.start(client, config);
+  interview.start(client, { isReviewer });
   setInterval(() => applications.notifyExpired(client, config).catch(error => console.error("Blacklist expiry check failed:", error)), 60_000);
   refreshPendingBotRequests();
   checkGitHubReleases();
@@ -473,6 +476,7 @@ client.on("interactionCreate", async interaction => {
       return;
     }
     if (await applications.handle(interaction, client, config, () => writeJson(CONFIG_FILE, config))) return;
+    if (await interview.handle(interaction)) return;
     if (await applications.handleBlacklist(interaction, client, config, () => writeJson(CONFIG_FILE, config))) return;
     if (interaction.isButton() && interaction.customId?.startsWith("dm:delete:")) {
       const ownerId = interaction.customId.split(":")[2];
@@ -515,7 +519,7 @@ client.on("interactionCreate", async interaction => {
         .addFields(
           { name: "👤 Общие команды", value: [
             "`/help` — показать эту справку.",
-            "`/menu` — открыть панель управления публикациями и настройками."
+            "`/menu` — открыть панель управления публикациями, настройками и Auto Interview."
           ].join("\n") },
           { name: "📦 Обновления", value: [
             "`/update` — запустить сборку приложения и отслеживать GitHub Actions. Только Создатель.",
@@ -533,6 +537,11 @@ client.on("interactionCreate", async interaction => {
             "`/media-application` — настроить форум заявок в Media Team.",
             "Для настройки выберите форум и следуйте дальнейшим подсказкам бота. Только Создатель."
           ].join("\n") },
+          { name: "🎙️ Auto Interview", value: [
+            "В /menu → Auto Interview настраиваются голосовые каналы ожидания, обзвона и результата, канал отчётов и три роли.",
+            "После включения бот проводит отдельное 15-вопросное голосовое собеседование для Assistant или Media, сохраняет ответы и отправляет руководству отчёт с оценкой ИИ.",
+            "Кандидат должен дать согласие на преобразование голоса в текст; аудиофайлы не сохраняются. Решение об одобрении, отказе или повторном собеседовании принимает руководство."
+          ].join("\\n") },
           { name: "🤖 Автоматический набор", value: [
             "В панели `/blacklist` откройте кнопку «Автоматический набор». Создатель настраивает порог 0–100, роль для обзвона, канал журнала и период повторной подачи.",
             "После поступления заявления бот ждёт 15 минут. Если до этого вынесено окончательное ручное решение, автоматическая проверка отменяется.",
@@ -581,6 +590,12 @@ client.on("interactionCreate", async interaction => {
 
     if (interaction.isChatInputCommand() && interaction.commandName === "menu") {
       await interaction.reply(menuPayload());
+      return;
+    }
+
+    if (interaction.isButton() && interaction.customId === "menu:interview") {
+      if (!isOwner(interaction.user.id)) { await interaction.reply({ content: "Настраивать Auto Interview может только Создатель.", ephemeral: true }); return; }
+      await interaction.reply(interview.panel());
       return;
     }
 
