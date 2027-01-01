@@ -220,6 +220,36 @@ async function sendAbsentPrompt(userId) {
   } catch (error) { console.warn("Auto Interview absent-candidate DM could not be delivered:", error.message); }
 }
 
+async function sendConsentPrompt(candidate) {
+  candidate.consentChoice = null;
+  candidate.consentPromptExpiresAt = Date.now() + 60000;
+  save();
+  try {
+    const user = await clientRef.users.fetch(candidate.userId);
+    await user.send({
+      content: "🔐 Перед собеседованием подтвердите согласие. Голосовые ответы будут отправлены в OpenAI для распознавания; текст ответов сохранится в закрытом отчёте для руководства. Исходные аудиофайлы бот не сохраняет. Вы можете отказаться.",
+      components: [new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("interview:consent:yes:" + candidate.userId).setLabel("Согласен").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("interview:consent:no:" + candidate.userId).setLabel("Не согласен").setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId("dm:delete:" + candidate.userId).setLabel("🗑️").setStyle(ButtonStyle.Secondary)
+      )]
+    });
+    return true;
+  } catch (error) {
+    console.warn("Auto Interview consent DM could not be delivered:", error.message);
+    return false;
+  }
+}
+
+async function waitForConsent(candidate) {
+  for (let waited = 0; waited < 60000; waited += 500) {
+    if (candidate.consentChoice === "yes") return true;
+    if (candidate.consentChoice === "no") return false;
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  return false;
+}
+
 async function interviewCandidate(candidate, channels, voice) {
   const guild = await clientRef.guilds.fetch(candidate.guildId);
   const member = await guild.members.fetch(candidate.userId).catch(() => null);
@@ -231,10 +261,9 @@ async function interviewCandidate(candidate, channels, voice) {
   save();
   await member.voice.setChannel(channels.interview.id, "XenoCore Auto Interview");
   if (!candidate.consent) {
-    await voice.speak("Здравствуйте! Это автоматическое собеседование XenoCore. Ваш голос будет отправлен в OpenAI для преобразования в текст и автоматической оценки. Бот не сохраняет аудиофайл. Я голосовой ИИ, а не человек. Скажите «согласен» или «не согласен», чтобы подтвердить согласие.");
-    const consentText = await voice.answer(candidate.userId);
-    candidate.consent = /\b(согласен|согласна|даю согласие|я согласен|я согласна)\b/i.test(consentText);
-    candidate.consentText = consentText;
+    const sent = await sendConsentPrompt(candidate);
+    await voice.speak("Здравствуйте! Это автоматическое собеседование XenoCore. Я голосовой ИИ, а не человек. Проверьте личные сообщения и подтвердите или отклоните согласие. Собеседование начнётся только после вашего согласия.");
+    candidate.consent = sent ? await waitForConsent(candidate) : false;
     candidate.consentDeclined = !candidate.consent;
     save();
   }
@@ -255,7 +284,7 @@ async function interviewCandidate(candidate, channels, voice) {
   let assessment;
   if (candidate.consentDeclined) {
     const track = questions.getTrack(candidate.kind);
-    assessment = { kind: candidate.kind, label: track.label, maxPoints: 15, passThreshold: 8.5, total: 0, passedThreshold: false, details: track.questions.map(q => ({ questionId: q.id, question: q.question, answer: "", points: 0, reason: "Кандидат не дал согласие на обработку голосового ответа.", criteria: q.criteria })), assessmentSource: "consent-declined", recommendation: "Кандидат не дал согласие на обработку голоса; требуется решение руководства." };
+    assessment = { kind: candidate.kind, label: track.label, maxPoints: 15, passThreshold: 8.5, total: 0, passedThreshold: false, details: track.questions.map(q => ({ questionId: q.id, question: q.question, answer: "", points: 0, reason: "Согласие на обработку голосового ответа не получено.", criteria: q.criteria })), assessmentSource: "consent-declined", recommendation: "Согласие на обработку голоса не получено; требуется решение руководства." };
   } else assessment = await questions.evaluateInterviewWithAI(candidate.kind, candidate.answers || {});
   const resultId = crypto.randomUUID();
   const result = { id: resultId, userId: candidate.userId, candidateName: member.displayName, guildId: candidate.guildId, kind: candidate.kind, applicationId: candidate.applicationId, assessment, status: "pending", createdAt: new Date().toISOString(), deliveryPending: true };
