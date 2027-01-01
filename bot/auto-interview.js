@@ -51,9 +51,9 @@ function panel() {
 
 function channelPanel() {
   const defs = [
-    ["waitingVoiceChannelId", "Канал ожидания собеседования", [ChannelType.GuildVoice, ChannelType.GuildStageVoice]],
-    ["interviewVoiceChannelId", "Канал обзвона", [ChannelType.GuildVoice, ChannelType.GuildStageVoice]],
-    ["resultVoiceChannelId", "Канал ожидания результата", [ChannelType.GuildVoice, ChannelType.GuildStageVoice]],
+    ["waitingVoiceChannelId", "Канал ожидания собеседования", [ChannelType.GuildVoice]],
+    ["interviewVoiceChannelId", "Канал обзвона", [ChannelType.GuildVoice]],
+    ["resultVoiceChannelId", "Канал ожидания результата", [ChannelType.GuildVoice]],
     ["resultsTextChannelId", "Текстовый канал результатов", [ChannelType.GuildText, ChannelType.GuildAnnouncement]]
   ];
   const rows = defs.map(([key, placeholder, types]) => new ActionRowBuilder().addComponents(
@@ -76,6 +76,7 @@ async function preflight(guild) {
   const s = state.settings;
   if (!process.env.OPENAI_API_KEY) throw new Error("В Railway не настроена переменная OPENAI_API_KEY.");
   if (!stateApi.hasRequiredSettings(s)) throw new Error("Не настроены все каналы и роли Auto Interview.");
+  if (recruitment.getInterviewSettings().roleId !== s.candidateRoleId) throw new Error("Роль «Кандидат на собеседование» должна совпадать с ролью обзвона в настройках «Автоматический набор».");
   const ids = [s.waitingVoiceChannelId, s.interviewVoiceChannelId, s.resultVoiceChannelId, s.resultsTextChannelId];
   const channels = await Promise.all(ids.map(id => guild.channels.fetch(id).catch(() => null)));
   if (channels.some(x => !x)) throw new Error("Один или несколько каналов удалены или недоступны.");
@@ -195,7 +196,6 @@ async function interviewCandidate(candidate, channels, voice) {
   state.results[resultId] = result;
   if (!stateApi.completeCandidate(state, candidate.userId, resultId)) throw new Error("Could not complete candidate state transition.");
   save();
-  await voice.speak("Спасибо! Собеседование завершено. Ожидайте решения руководства.");
   await member.voice.setChannel(channels.result.id, "Interview completed; waiting for leadership decision").catch(() => {});
   await publishResult(result);
   return { completed: true, result };
@@ -293,7 +293,9 @@ async function handle(interaction) {
     const role = await interaction.guild.roles.fetch(interaction.values[0]).catch(() => null);
     const me = interaction.guild.members.me || await interaction.guild.members.fetchMe();
     if (!role || role.managed || role.position >= me.roles.highest.position || !me.permissions.has("ManageRoles")) { await interaction.reply({ content: "Бот не может управлять этой ролью. Проверьте право «Управлять ролями» и иерархию.", ephemeral: true }); return true; }
-    state.settings[key] = role.id; save(); await interaction.update(rolePanel()); return true;
+    state.settings[key] = role.id;
+    if (key === "candidateRoleId") recruitment.setInterviewCandidateRole(role.id);
+    save(); await interaction.update(rolePanel()); return true;
   }
   if (id.startsWith("interview:decision:")) {
     const [, , decision, resultId] = id.split(":");
@@ -330,6 +332,7 @@ async function handle(interaction) {
 
 function start(client, options = {}) {
   clientRef = client; callbacks = options;
+  if (!state.settings.candidateRoleId && recruitment.getInterviewSettings().roleId) { state.settings.candidateRoleId = recruitment.getInterviewSettings().roleId; save(); }
   if (state.cycle.status === "running") { stateApi.failCycle(state, "Bot restarted during an active interview.", Date.now()); save(); }
   if (timer) clearInterval(timer);
   timer = setInterval(() => tick().catch(error => console.error("Auto Interview tick:", error)), TICK_MS);
