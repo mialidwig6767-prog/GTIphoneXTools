@@ -70,7 +70,7 @@ let config = readJson(CONFIG_FILE, { guildId: null, channelId: null, reviewerRol
 let pending = readJson(PENDING_FILE, {});
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.DirectMessages, GatewayIntentBits.GuildMessages],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.DirectMessages, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates],
   partials: [Partials.Channel]
 });
 
