@@ -139,7 +139,7 @@ async function syncCandidates() {
 function reportEmbeds(result) {
   const embeds = [new EmbedBuilder().setColor(result.assessment.passedThreshold ? 0x2ECC71 : 0xE67E22)
     .setTitle("🤖 Auto Interview — " + result.assessment.label)
-    .setDescription("**Кандидат:** <@" + result.userId + "> (" + result.userId + ")\n**Заявление:** https://discord.com/channels/" + result.guildId + "/" + result.applicationId + "\n**Результат:** " + result.assessment.total + "/15\n**Порог:** 8,5/15 — " + (result.assessment.passedThreshold ? "достигнут" : "не достигнут") + "\n**Рекомендация ИИ:** " + (result.assessment.passedThreshold ? "можно рассмотреть одобрение" : "рекомендуется дополнительная проверка") + "\n\nРешение принимает только руководство.")];
+    .setDescription("**Кандидат:** <@" + result.userId + "> (" + result.userId + ")\n**Заявление:** https://discord.com/channels/" + result.guildId + "/" + result.applicationId + "\n**Результат:** " + result.assessment.total + "/15\n**Порог:** 8,5/15 — " + (result.assessment.passedThreshold ? "достигнут" : "не достигнут") + "\n**Рекомендация ИИ:** " + String(result.assessment.recommendation || (result.assessment.passedThreshold ? "Порог достигнут; можно рассмотреть заявку." : "Рекомендуется дополнительная проверка.")) + "\n\nРешение принимает только руководство.")];
   for (let group = 0; group < 3; group++) {
     const e = new EmbedBuilder().setColor(0x34495E).setTitle("Ответы кандидата — " + (group * 5 + 1) + "–" + (group * 5 + 5));
     for (const item of result.assessment.details.slice(group * 5, group * 5 + 5)) {
@@ -222,7 +222,7 @@ async function interviewCandidate(candidate, channels, voice) {
   let assessment;
   if (candidate.consentDeclined) {
     const track = questions.getTrack(candidate.kind);
-    assessment = { kind: candidate.kind, label: track.label, maxPoints: 15, passThreshold: 8.5, total: 0, passedThreshold: false, details: track.questions.map(q => ({ questionId: q.id, question: q.question, answer: "", points: 0, reason: "Кандидат не дал согласие на обработку голосового ответа.", criteria: q.criteria })), assessmentSource: "consent-declined" };
+    assessment = { kind: candidate.kind, label: track.label, maxPoints: 15, passThreshold: 8.5, total: 0, passedThreshold: false, details: track.questions.map(q => ({ questionId: q.id, question: q.question, answer: "", points: 0, reason: "Кандидат не дал согласие на обработку голосового ответа.", criteria: q.criteria })), assessmentSource: "consent-declined", recommendation: "Кандидат не дал согласие на обработку голоса; требуется решение руководства." };
   } else assessment = await questions.evaluateInterviewWithAI(candidate.kind, candidate.answers || {});
   const resultId = crypto.randomUUID();
   const result = { id: resultId, userId: candidate.userId, guildId: candidate.guildId, kind: candidate.kind, applicationId: candidate.applicationId, assessment, status: "pending", createdAt: new Date().toISOString(), deliveryPending: true };
