@@ -74,17 +74,24 @@ function rolePanel() {
 
 async function preflight(guild) {
   const s = state.settings;
+  if (!process.env.OPENAI_API_KEY) throw new Error("В Railway не настроена переменная OPENAI_API_KEY.");
   if (!stateApi.hasRequiredSettings(s)) throw new Error("Не настроены все каналы и роли Auto Interview.");
   const ids = [s.waitingVoiceChannelId, s.interviewVoiceChannelId, s.resultVoiceChannelId, s.resultsTextChannelId];
   const channels = await Promise.all(ids.map(id => guild.channels.fetch(id).catch(() => null)));
   if (channels.some(x => !x)) throw new Error("Один или несколько каналов удалены или недоступны.");
-  if (!channels[0].isVoiceBased() || !channels[1].isVoiceBased() || !channels[2].isVoiceBased() || !channels[3].isTextBased()) throw new Error("Типы каналов не соответствуют настройкам Auto Interview.");
+  if (channels[0].type !== ChannelType.GuildVoice || channels[1].type !== ChannelType.GuildVoice || channels[2].type !== ChannelType.GuildVoice || !channels[3].isTextBased()) throw new Error("Выберите три обычных голосовых канала и один текстовый канал результатов.");
+  if (new Set(ids).size !== ids.length) throw new Error("Для Auto Interview выберите четыре разных канала.");
   const roles = await Promise.all([s.candidateRoleId, s.assistantRoleId, s.mediaRoleId].map(id => guild.roles.fetch(id).catch(() => null)));
   if (roles.some(x => !x || x.managed)) throw new Error("Одна из ролей не найдена или управляется интеграцией.");
   const me = guild.members.me || await guild.members.fetchMe();
   if (!me.permissions.has("MoveMembers") || !me.permissions.has("Connect") || !me.permissions.has("Speak") || !me.permissions.has("ManageRoles")) throw new Error("Боту нужны права «Перемещать участников», «Подключаться», «Говорить» и «Управлять ролями».");
   if (roles.some(x => x.position >= me.roles.highest.position)) throw new Error("Роли Auto Interview должны находиться ниже высшей роли бота.");
   for (const channel of channels) if (!channel.permissionsFor(me)?.has("ViewChannel")) throw new Error("У бота нет доступа к одному из каналов Auto Interview.");
+  const interviewPerms = channels[1].permissionsFor(me);
+  if (!interviewPerms?.has("Connect") || !interviewPerms.has("Speak")) throw new Error("В канале обзвона нужны права «Подключаться» и «Говорить» для бота.");
+  const reportPerms = channels[3].permissionsFor(me);
+  if (!reportPerms?.has("SendMessages") || !reportPerms.has("EmbedLinks") || !reportPerms.has("ReadMessageHistory")) throw new Error("В канале результатов нужны права «Отправлять сообщения», «Встраивать ссылки» и «Читать историю сообщений».");
+  if (channels[3].permissionsFor(guild.roles.everyone)?.has("ViewChannel")) throw new Error("Канал результатов должен быть закрыт для @everyone, так как содержит ответы кандидатов.");
   return { waiting: channels[0], interview: channels[1], result: channels[2], reports: channels[3] };
 }
 
@@ -115,17 +122,26 @@ async function publishResult(result) {
   const channel = await clientRef.channels.fetch(state.settings.resultsTextChannelId).catch(() => null);
   if (!channel?.isTextBased()) throw new Error("Текстовый канал результатов недоступен.");
   const embeds = reportEmbeds(result);
-  await channel.send({ embeds: embeds.slice(0, 3), allowedMentions: { parse: [] } });
-  const last = await channel.send({
-    embeds: [embeds[3]],
-    components: [new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId("interview:decision:approved:" + result.id).setLabel("✅ Одобрить").setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId("interview:decision:rejected:" + result.id).setLabel("❌ Отказать").setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId("interview:decision:reinterview:" + result.id).setLabel("🔄 Повторное собеседование").setStyle(ButtonStyle.Secondary)
-    )],
-    allowedMentions: { parse: [] }
-  });
-  result.messageId = last.id; result.deliveryPending = false; result.deliveredAt = new Date().toISOString(); save();
+  if (Number(result.deliveryStage || 0) === 0) {
+    const first = await channel.send({ embeds: [embeds[0], embeds[1]], allowedMentions: { parse: [] } });
+    result.headerMessageId = first.id; result.deliveryStage = 1; save();
+  }
+  if (Number(result.deliveryStage || 0) === 1) {
+    const second = await channel.send({ embeds: [embeds[2]], allowedMentions: { parse: [] } });
+    result.middleMessageId = second.id; result.deliveryStage = 2; save();
+  }
+  if (Number(result.deliveryStage || 0) === 2) {
+    const last = await channel.send({
+      embeds: [embeds[3]],
+      components: [new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("interview:decision:approved:" + result.id).setLabel("✅ Одобрить").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("interview:decision:rejected:" + result.id).setLabel("❌ Отказать").setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId("interview:decision:reinterview:" + result.id).setLabel("🔄 Повторное собеседование").setStyle(ButtonStyle.Secondary)
+      )],
+      allowedMentions: { parse: [] }
+    });
+    result.messageId = last.id; result.deliveryStage = 3; result.deliveryPending = false; result.deliveredAt = new Date().toISOString(); save();
+  }
 }
 
 async function sendCandidateDm(userId, decision, kind) {
@@ -179,8 +195,8 @@ async function interviewCandidate(candidate, channels, voice) {
   state.results[resultId] = result;
   if (!stateApi.completeCandidate(state, candidate.userId, resultId)) throw new Error("Could not complete candidate state transition.");
   save();
-  await member.voice.setChannel(channels.result.id, "Interview completed; waiting for leadership decision").catch(() => {});
   await voice.speak("Спасибо! Собеседование завершено. Ожидайте решения руководства.");
+  await member.voice.setChannel(channels.result.id, "Interview completed; waiting for leadership decision").catch(() => {});
   await publishResult(result);
   return { completed: true, result };
 }
@@ -288,6 +304,8 @@ async function handle(interaction) {
     if (decision === "reinterview" && Date.now() - Date.parse(result.createdAt) < COOLDOWN_MS) { await interaction.reply({ content: "Повторное собеседование возможно только через 3 дня после предыдущего.", ephemeral: true }); return true; }
     const member = await interaction.guild.members.fetch(result.userId).catch(() => null);
     if (!member) { await interaction.reply({ content: "Кандидат больше не состоит на сервере.", ephemeral: true }); return true; }
+    const verifiedApplication = recruitment.getApprovedInterviewCandidates().find(x => x.userId === result.userId && x.guildId === result.guildId && x.applicationId === result.applicationId && x.kind === result.kind);
+    if (!verifiedApplication) { await interaction.reply({ content: "Не удалось повторно подтвердить тип заявления кандидата. Роль не выдана; требуется ручная проверка.", ephemeral: true }); return true; }
     const correctRoleId = stateApi.roleForKind(state.settings, result.kind);
     if (decision === "approved") {
       const role = correctRoleId && await interaction.guild.roles.fetch(correctRoleId).catch(() => null);
