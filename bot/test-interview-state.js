@@ -32,6 +32,7 @@ state.results.r2 = { id: "r2", userId: "u2", kind: "media", status: "pending" };
 assert.equal(s.decideResult(state, "r2", "reinterview", "leader", 12000).reason, "cooldown");
 assert.equal(s.decideResult(state, "r2", "reinterview", "leader", 11000 + 3 * 86400000).ok, true);
 assert.equal(state.candidates.u2.consent, false);
+assert.equal(state.candidates.u2.consentChoice, null);
 assert.equal(state.candidates.u2.questionIndex, 0);
 assert.deepEqual(state.candidates.u2.answers, {});
 assert.equal(s.finishCycle(state, 11000), true);
