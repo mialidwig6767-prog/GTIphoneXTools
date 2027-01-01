@@ -44,7 +44,7 @@ function hasRequiredSettings(s) {
 }
 
 function enqueueCandidate(state, { userId, guildId, kind, applicationId, now = Date.now() }) {
-  if (!userId || !guildId || !applicationId || !validKind(kind)) throw new TypeError("A verified user, guild, application ID and assistant/media kind are required.");
+  if (!userId || !guildId || !applicationId || !validKind(kind)) throw new TypeError("A verified user, guild, application ID and assistant or media kind are required.");
   const old = state.candidates[userId];
   if (old && old.applicationId === applicationId) return { added: false, candidate: old };
   if (old && ["queued", "absent", "interviewing", "awaiting_decision", "needs_review"].includes(old.status)) return { added: false, reason: "another-application-pending", candidate: old };
