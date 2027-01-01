@@ -272,11 +272,12 @@ async function runCycle(guild, channels) {
       if (outcome.absent) absent.push(userId);
     }
     if (absent.length) {
+      await channels.reports.send({ content: "⏳ Кандидаты, которых не удалось вызвать в этом цикле: " + absent.join(", ") + ". Им отправлено личное сообщение с подтверждением посещения на 5 минут.", allowedMentions: { parse: [] } });
       await Promise.all(absent.map(sendAbsentPrompt));
       await new Promise(resolve => setTimeout(resolve, 300000));
       for (const userId of absent) {
         const c = state.candidates[userId];
-        if (!c || c.status !== "absent" || !c.attendConfirmedAt || Date.now() > c.attendPromptExpiresAt) continue;
+        if (!c || c.status !== "absent" || !c.attendConfirmedAt || c.attendConfirmedAt > c.attendPromptExpiresAt) continue;
         const member = await guild.members.fetch(userId).catch(() => null);
         if (!member || member.voice.channelId !== channels.waiting.id) { c.attendConfirmedAt = null; save(); continue; }
         c.status = "queued"; c.attendConfirmedAt = null; save();
