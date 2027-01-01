@@ -300,7 +300,9 @@ async function runCycle(guild, channels) {
     stateApi.finishCycle(state); save();
   } catch (error) {
     stateApi.failCycle(state, error.message); save();
-    await channels.reports.send({ content: "🚨 **Auto Interview остановлен из-за технической ошибки.**\n" + String(error.message).slice(0, 1200) + "\nСохранённые ответы оставлены в очереди. После исправления нажмите «Возобновить после сбоя».", allowedMentions: { parse: [] } }).catch(() => {});
+    const alert = "🚨 Auto Interview остановлен из-за технической ошибки. " + String(error.message).slice(0, 900) + " Сохранённые ответы оставлены в очереди. После исправления нажмите «Возобновить после сбоя».";
+    await channels.reports.send({ content: alert, allowedMentions: { parse: [] } }).catch(() => {});
+    await notifyOwner(alert);
     console.error("Auto Interview cycle stopped:", error);
   } finally {
     await voice.disconnect().catch(() => {});
@@ -321,7 +323,14 @@ async function tick() {
     const guild = await clientRef.guilds.fetch(guildIds[0]);
     const channels = await preflight(guild);
     await runCycle(guild, channels);
-  } catch (error) { console.error("Auto Interview scheduler error:", error); }
+  } catch (error) {
+    const message = String(error.message || error).slice(0, 900);
+    if (state.lastSchedulerAlert !== message || Date.now() - Number(state.lastSchedulerAlertAt || 0) > 3600000) {
+      state.lastSchedulerAlert = message; state.lastSchedulerAlertAt = Date.now(); save();
+      await notifyOwner("⚠️ Auto Interview не может запустить цикл: " + message);
+    }
+    console.error("Auto Interview scheduler error:", error);
+  }
 }
 
 async function handle(interaction) {
