@@ -109,7 +109,44 @@ async function preflight(guild) {
   return { waiting: channels[0], interview: channels[1], result: channels[2], reports: channels[3] };
 }
 
-async function syncCandidates() {
+async async function discoverExistingSettings() {
+  const normalize = value => String(value || "").toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]+/giu, "");
+  const unique = values => values.length === 1 ? values[0] : null;
+  let changed = false;
+  const matches = [];
+  for (const guild of clientRef.guilds.cache.values()) {
+    const channels = await guild.channels.fetch().catch(() => null);
+    const roles = await guild.roles.fetch().catch(() => null);
+    if (!channels || !roles) continue;
+    const voice = [...channels.values()].filter(ch => ch.type === ChannelType.GuildVoice);
+    const textChannels = [...channels.values()].filter(ch => ch.type === ChannelType.GuildText || ch.type === ChannelType.GuildAnnouncement);
+    const roleList = [...roles.values()];
+    const findVoice = predicate => unique(voice.filter(ch => predicate(normalize(ch.name))));
+    const findText = predicate => unique(textChannels.filter(ch => predicate(normalize(ch.name))));
+    const findRole = predicate => unique(roleList.filter(role => predicate(normalize(role.name))));
+    const found = {
+      guildId: guild.id,
+      waitingVoiceChannelId: findVoice(name => name.includes("ожид") && (name.includes("собесед") || name.includes("интервью"))),
+      interviewVoiceChannelId: findVoice(name => name.includes("обзвон")),
+      resultVoiceChannelId: findVoice(name => name.includes("ожид") && (name.includes("результ") || name.includes("ответ"))),
+      resultsTextChannelId: findText(name => name.includes("результ") && (name.includes("собесед") || name.includes("интервью") || name.includes("обзвон")) || name === "results" || name === "результаты"),
+      candidateRoleId: recruitment.getInterviewSettings().roleId || findRole(name => name.includes("кандидат") && (name.includes("собесед") || name.includes("интервью"))),
+      assistantRoleId: findRole(name => name === "assistant" || name.includes("assistant") || name.includes("ассистент")),
+      mediaRoleId: findRole(name => name === "media" || name.includes("media") || name.includes("медиа"))
+    };
+    const score = Object.entries(found).filter(([key, value]) => key !== "guildId" && value).length;
+    if (score) matches.push({ guild, found, score });
+  }
+  if (matches.length !== 1) return false;
+  const { found } = matches[0];
+  for (const key of ["waitingVoiceChannelId", "interviewVoiceChannelId", "resultVoiceChannelId", "resultsTextChannelId", "candidateRoleId", "assistantRoleId", "mediaRoleId"]) {
+    if (!state.settings[key] && found[key]) { state.settings[key] = found[key]; changed = true; }
+  }
+  if (changed) save();
+  return changed;
+}
+
+function syncCandidates() {
   const groups = new Map();
   for (const row of recruitment.getApprovedInterviewCandidates()) {
     const list = groups.get(row.userId) || [];
@@ -502,7 +539,7 @@ function start(client, options = {}) {
   if (state.cycle.status === "running") { stateApi.failCycle(state, "Bot restarted during an active interview.", Date.now()); save(); }
   if (timer) clearInterval(timer);
   timer = setInterval(() => tick().catch(error => console.error("Auto Interview tick:", error)), TICK_MS);
-  tick().catch(error => console.error("Auto Interview startup:", error));
+  discoverExistingSettings().then(() => tick()).catch(error => console.error("Auto Interview settings discovery:", error));
 }
 
 module.exports = { handle, panel, start, tick, getState: () => state };
