@@ -93,6 +93,13 @@ async function preflight(guild) {
   const reportPerms = channels[3].permissionsFor(me);
   if (!reportPerms?.has("SendMessages") || !reportPerms.has("EmbedLinks") || !reportPerms.has("ReadMessageHistory")) throw new Error("В канале результатов нужны права «Отправлять сообщения», «Встраивать ссылки» и «Читать историю сообщений».");
   if (channels[3].permissionsFor(guild.roles.everyone)?.has("ViewChannel")) throw new Error("Канал результатов должен быть закрыт для @everyone, так как содержит ответы кандидатов.");
+  const reviewerIds = callbacks.reviewerRoleIds || [];
+  const ownerMember = await guild.members.fetch(OWNER_ID).catch(() => null);
+  if (!ownerMember || !channels[3].permissionsFor(ownerMember)?.has("ViewChannel")) throw new Error("Создателю нужно выдать доступ к закрытому каналу результатов.");
+  for (const roleId of reviewerIds) {
+    const role = await guild.roles.fetch(roleId).catch(() => null);
+    if (role && !channels[3].permissionsFor(role)?.has("ViewChannel")) throw new Error("Роль проверяющих должна иметь доступ к каналу результатов.");
+  }
   return { waiting: channels[0], interview: channels[1], result: channels[2], reports: channels[3] };
 }
 
