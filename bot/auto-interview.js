@@ -98,13 +98,13 @@ function syncCandidates() {
 function reportEmbeds(result) {
   const embeds = [new EmbedBuilder().setColor(result.assessment.passedThreshold ? 0x2ECC71 : 0xE67E22)
     .setTitle("🤖 Auto Interview — " + result.assessment.label)
-    .setDescription("**Кандидат:** <@" + result.userId + "> (" + result.userId + ")\\n**Заявление:** https://discord.com/channels/" + result.guildId + "/" + result.applicationId + "\\n**Результат:** " + result.assessment.total + "/15\\n**Порог:** 8,5/15 — " + (result.assessment.passedThreshold ? "достигнут" : "не достигнут") + "\\n**Рекомендация ИИ:** " + (result.assessment.passedThreshold ? "можно рассмотреть одобрение" : "рекомендуется дополнительная проверка") + "\\n\\nРешение принимает только руководство.")];
+    .setDescription("**Кандидат:** <@" + result.userId + "> (" + result.userId + ")\n**Заявление:** https://discord.com/channels/" + result.guildId + "/" + result.applicationId + "\n**Результат:** " + result.assessment.total + "/15\n**Порог:** 8,5/15 — " + (result.assessment.passedThreshold ? "достигнут" : "не достигнут") + "\n**Рекомендация ИИ:** " + (result.assessment.passedThreshold ? "можно рассмотреть одобрение" : "рекомендуется дополнительная проверка") + "\n\nРешение принимает только руководство.")];
   for (let group = 0; group < 3; group++) {
     const e = new EmbedBuilder().setColor(0x34495E).setTitle("Ответы кандидата — " + (group * 5 + 1) + "–" + (group * 5 + 5));
     for (const item of result.assessment.details.slice(group * 5, group * 5 + 5)) {
       const answer = item.answer ? item.answer.slice(0, 420) : "Ответ не получен.";
       const reason = String(item.reason || "Без пояснения.").slice(0, 180);
-      e.addFields({ name: item.question.slice(0, 240), value: "**Ответ:** " + answer + "\\n**Оценка:** " + item.points + "/1\\n**Пояснение:** " + reason });
+      e.addFields({ name: item.question.slice(0, 240), value: "**Ответ:** " + answer + "\n**Оценка:** " + item.points + "/1\n**Пояснение:** " + reason });
     }
     embeds.push(e);
   }
@@ -150,7 +150,7 @@ async function interviewCandidate(candidate, channels, voice) {
   if (!candidate.consent) {
     await voice.speak("Здравствуйте! Это автоматическое собеседование XenoCore. Ваш голос будет преобразован в текст и отправлен на автоматическую оценку ответов. Аудиозапись не сохраняется. Скажите «согласен» или «не согласен», чтобы подтвердить согласие.");
     const consentText = await voice.answer(candidate.userId);
-    candidate.consent = /\\b(согласен|согласна|даю согласие|я согласен|я согласна)\\b/i.test(consentText);
+    candidate.consent = /\b(согласен|согласна|даю согласие|я согласен|я согласна)\b/i.test(consentText);
     candidate.consentText = consentText;
     candidate.consentDeclined = !candidate.consent;
     save();
@@ -218,7 +218,7 @@ async function runCycle(guild, channels) {
     stateApi.finishCycle(state); save();
   } catch (error) {
     stateApi.failCycle(state, error.message); save();
-    await channels.reports.send({ content: "🚨 **Auto Interview остановлен из-за технической ошибки.**\\n" + String(error.message).slice(0, 1200) + "\\nСохранённые ответы оставлены в очереди. После исправления нажмите «Возобновить после сбоя».", allowedMentions: { parse: [] } }).catch(() => {});
+    await channels.reports.send({ content: "🚨 **Auto Interview остановлен из-за технической ошибки.**\n" + String(error.message).slice(0, 1200) + "\nСохранённые ответы оставлены в очереди. После исправления нажмите «Возобновить после сбоя».", allowedMentions: { parse: [] } }).catch(() => {});
     console.error("Auto Interview cycle stopped:", error);
   } finally {
     await voice.disconnect().catch(() => {});
