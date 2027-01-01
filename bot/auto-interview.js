@@ -49,6 +49,8 @@ function panel() {
   };
 }
 
+function updatePayload(payload) { const copy = { ...payload }; delete copy.ephemeral; return copy; }
+
 function channelPanel() {
   const defs = [
     ["waitingVoiceChannelId", "Канал ожидания собеседования", [ChannelType.GuildVoice]],
@@ -357,22 +359,22 @@ async function handle(interaction) {
       catch (error) { await interaction.reply({ content: "❌ Не удалось включить обзвон: " + error.message, ephemeral: true }); return true; }
       state.settings.enabled = true; state.cycle.nextAt = new Date().toISOString();
     } else state.settings.enabled = false;
-    save(); await interaction.update(panel()); tick().catch(console.error); return true;
+    save(); await interaction.update(updatePayload(panel())); tick().catch(console.error); return true;
   }
   if (id === "interview:channels") { await interaction.reply(channelPanel()); return true; }
   if (id === "interview:roles") { await interaction.reply(rolePanel()); return true; }
-  if (id === "interview:back") { await interaction.update(panel()); return true; }
+  if (id === "interview:back") { await interaction.update(updatePayload(panel())); return true; }
   if (id === "interview:resume") {
     if (state.cycle.status !== "failed") { await interaction.reply({ content: "Нет остановленного цикла.", ephemeral: true }); return true; }
     if (!stateApi.resumeAfterFailure(state)) { await interaction.reply({ content: "Не удалось возобновить цикл. Проверьте, включён ли обзвон.", ephemeral: true }); return true; }
-    save(); await interaction.update(panel()); tick().catch(console.error); return true;
+    save(); await interaction.update(updatePayload(panel())); tick().catch(console.error); return true;
   }
   if (interaction.isChannelSelectMenu() && id.startsWith("interview:channel:")) {
     const key = id.split(":")[2];
     if (!["waitingVoiceChannelId", "interviewVoiceChannelId", "resultVoiceChannelId", "resultsTextChannelId"].includes(key)) { await interaction.reply({ content: "Неизвестный параметр канала.", ephemeral: true }); return true; }
     const channel = await interaction.guild.channels.fetch(interaction.values[0]).catch(() => null);
     if (!channel || (key === "resultsTextChannelId" ? !channel.isTextBased() : !channel.isVoiceBased())) { await interaction.reply({ content: "Выбран канал неподходящего типа.", ephemeral: true }); return true; }
-    state.settings[key] = channel.id; save(); await interaction.update(channelPanel()); return true;
+    state.settings[key] = channel.id; save(); await interaction.update(updatePayload(channelPanel())); return true;
   }
   if (interaction.isRoleSelectMenu() && id.startsWith("interview:role:")) {
     const key = id.split(":")[2];
@@ -382,7 +384,7 @@ async function handle(interaction) {
     if (!role || role.managed || role.position >= me.roles.highest.position || !me.permissions.has("ManageRoles")) { await interaction.reply({ content: "Бот не может управлять этой ролью. Проверьте право «Управлять ролями» и иерархию.", ephemeral: true }); return true; }
     state.settings[key] = role.id;
     if (key === "candidateRoleId") recruitment.setInterviewCandidateRole(role.id);
-    save(); await interaction.update(rolePanel()); return true;
+    save(); await interaction.update(updatePayload(rolePanel())); return true;
   }
   if (id.startsWith("interview:decision:")) {
     const [, , decision, resultId] = id.split(":");
