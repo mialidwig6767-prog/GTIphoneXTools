@@ -33,7 +33,7 @@ function panel() {
     "**Текущий статус:** " + state.cycle.status + (state.cycle.stopReason ? " — " + state.cycle.stopReason : ""),
     "",
     "15 вопросов по роли кандидата. ИИ оценивает ответы от 0 до 15, порог 8,5. Окончательное решение принимает только руководство.",
-    "Перед ответами бот запрашивает согласие на преобразование голоса в текст и ИИ-оценку. Аудиофайлы не сохраняются."
+    "Перед ответами бот запрашивает согласие на отправку голоса в OpenAI для распознавания и ИИ-оценки. Аудиофайлы на сервере не сохраняются."
   ];
   return {
     embeds: [new EmbedBuilder().setColor(0xD4AF37).setTitle("🤖 XenoCore Auto Interview").setDescription(lines.join("\n"))],
@@ -165,7 +165,7 @@ async function interviewCandidate(candidate, channels, voice) {
   save();
   await member.voice.setChannel(channels.interview.id, "XenoCore Auto Interview");
   if (!candidate.consent) {
-    await voice.speak("Здравствуйте! Это автоматическое собеседование XenoCore. Ваш голос будет преобразован в текст и отправлен на автоматическую оценку ответов. Аудиозапись не сохраняется. Скажите «согласен» или «не согласен», чтобы подтвердить согласие.");
+    await voice.speak("Здравствуйте! Это автоматическое собеседование XenoCore. Ваш голос будет отправлен в OpenAI для преобразования в текст и автоматической оценки. Бот не сохраняет аудиофайл. Я голосовой ИИ, а не человек. Скажите «согласен» или «не согласен», чтобы подтвердить согласие.");
     const consentText = await voice.answer(candidate.userId);
     candidate.consent = /\b(согласен|согласна|даю согласие|я согласен|я согласна)\b/i.test(consentText);
     candidate.consentText = consentText;
@@ -178,7 +178,7 @@ async function interviewCandidate(candidate, channels, voice) {
     candidate.answers = candidate.answers || {};
     for (let i = Number(candidate.questionIndex || 0); i < track.questions.length; i++) {
       const q = track.questions[i];
-      await voice.speak("Вопрос " + (i + 1) + ". " + q.question);
+      await voice.speak(q.question);
       const answer = await voice.answer(candidate.userId);
       candidate.answers[q.id] = answer || "";
       candidate.questionIndex = i + 1;
