@@ -8,15 +8,15 @@ assert.ok(start >= 0 && end > start, "Missing full-screen report OCR function");
 const reportSource = source.slice(start, end);
 assert.match(source, /request\.recognitionLevel = \.accurate/, "Report OCR must use accurate recognition rather than fast mode");
 assert.match(source, /request\.usesLanguageCorrection = true/, "Russian OCR language correction must be enabled");
-assert.match(reportSource, /hasReportContext/,
-  "a chat-shaped line must not be accepted outside the report UI or a report notice");
-assert.match(reportSource, /вы не ответили на репорт/,
+assert.doesNotMatch(reportSource, /hasReportContext|containsReportMarker/,
+  "universal structured reports must not depend on report-context keywords");
+assert.match(reportSource, /вы не ответили на репорт/i,
   "Grand Mobile's bracketed unanswered-report notice must be recognized");
 assert.match(reportSource, /\{1,4000\}/,
   "report OCR must preserve long messages rather than cap them at 500 characters");
-assert.match(source, /entry\.confidence >= minimumConfidence/,
+assert.match(source, /reportConfidence >= minimumConfidence/,
   "report lines below the selected OCR confidence must not enter the queue");
-const legacySource = reportSource.match(/let legacyPattern = #"(.*?)"#/);
+const legacySource = reportSource.match(/pattern: #"(.*?)"#/);
 assert.ok(legacySource, "Grand Mobile's wrapped report notification pattern must be active");
 const legacyPattern = legacySource[1].replace(/^\(\?is\)/, "");
 const legacyMatch = new RegExp(legacyPattern, "isu").exec(
@@ -28,14 +28,20 @@ assert.equal(legacyMatch[2], "523");
 assert.equal(legacyMatch[3], "Пожалуйста, помогите полностью");
 
 function swiftRegex(name) {
-  const found = reportSource.match(new RegExp('let ' + name + ' = #"(.*?)"#'));
-  assert.ok(found, "Missing Swift regex: " + name);
-  return new RegExp(found[1], "u");
+  const marker = `let ${name} = try? NSRegularExpression(`;
+  const declaration = source.indexOf(marker);
+  const patternStart = source.indexOf('pattern: #"', declaration);
+  const patternEnd = source.indexOf('"#', patternStart + 10);
+  assert.ok(declaration >= 0 && patternStart >= 0 && patternEnd > patternStart,
+    "Missing Swift regex: " + name);
+  return new RegExp(source.slice(patternStart + 11, patternEnd), "u");
 }
-const standard = swiftRegex("pattern");
-const alternate = swiftRegex("alternatePattern");
+const standard = swiftRegex("reportLinePattern");
+const alternate = swiftRegex("alternateReportLinePattern");
 for (const line of [
   "Ivan_Ivanov[512] : Здравствуйте, игрок оскорбляет меня в чате",
+  "Ivan_Ivanov[512]:Здравствуйте, игрок оскорбляет меня в чате",
+  "Ivan_Ivanov[512]: Здравствуйте, игрок оскорбляет меня в чате",
   "Maks_Tita[142] : помогите",
   "Andrey_Play[638] : Меня обманули, прошу помочь!",
   "08:56 Ivan_Ivanov[512] : Здравствуйте, игрок оскорбляет меня в чате",
@@ -52,8 +58,8 @@ assert.ok(alternateMatch, "Alternate report format must remain supported");
 assert.equal(alternateMatch[2], "Emery_Stalheim");
 assert.equal(alternateMatch[3], "515");
 
-assert.match(source, /let gap = previousBox\.minY - box\.maxY/, "Wrapped lines must use OCR geometry");
-assert.match(source, /acceptedLines\[acceptedLines\.count - 1\] \+= " " \+ line/, "Wrapped text must be appended");
+assert.match(source, /while index < lineEntries\.count[\s\S]*?startsAnotherReport[\s\S]*?body = combinedBody/, "Multiline report bodies must be accumulated until the next report or admin header");
+assert.match(source, /reportConfidence = min\(reportConfidence, lineEntries\[index\]\.confidence\)/, "Continuation lines must participate in the OCR confidence check");
 assert.doesNotMatch(reportSource, /guard colorValidated/);
 assert.doesNotMatch(reportSource, /uncoloredHighConfidenceFallback/);
 assert.doesNotMatch(reportSource, /colorValidated/,
@@ -68,6 +74,8 @@ assert.match(source, /hits >= 2/, "A compatible second frame must confirm immedi
 assert.match(source, /similarity >= 0\.78/, "OCR text similarity threshold must remain 78 percent");
 assert.match(source, /protectedTokens\(lhs\) != protectedTokens\(rhs\)/, "Numeric and nick tokens must be protected from fuzzy merging");
 assert.match(source, /ocrTextVersionsCompatible\(oldText, body\)/, "Queue dedupe must use protected OCR comparison");
+assert.match(source, /reportIdentity\(id: id, nickname: nickname, text: body\)/, "Distinct reports from the same player must receive separate OCR stability identities");
+assert.match(source, /normalize\(text\)/, "Report stability identity must include normalized message text");
 assert.match(source, /<ADM>/, "ADM records must remain excluded from report OCR");
 const adminParserStart = source.indexOf("private func parseAdminActionLine");
 const adminParserEnd = source.indexOf("// Preliminary HSV thresholds", adminParserStart);
@@ -124,7 +132,8 @@ assert.equal(formA, formA,
   "Repeated OCR copies of the same normalized form must use the same dedupe identity");
 
 assert.match(source, /entries\.suffix\(40\)/, "Diagnostics must remain memory bounded");
-assert.match(source, /reportStability\.count > 80/, "Stability cache must remain memory bounded");
+assert.doesNotMatch(source, /reportStability\.count > 80|reportStability\.sorted[\s\S]{0,160}prefix\(80\)/, "A burst of reports must not lose OCR candidates to an artificial 80-item cap");
+assert.doesNotMatch(source, /pending\.prefix\(20\)|pendingCount\s*<\s*20/, "The native report queue must not have a 20-report limit");
 assert.match(source, /finishVideoRecording\(defaults: defaults, waitUntilFinished: true\)/, "MP4 finalization must remain intact");
 assert.match(source, /private var recordingFinishSemaphore: DispatchSemaphore\?/,
   "MP4 finalization completion must survive repeated stop callbacks");

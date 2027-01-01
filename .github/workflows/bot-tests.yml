@@ -1,0 +1,32 @@
+name: Discord bot tests
+
+on:
+  push:
+    branches:
+      - feat/google-admin-registration-tracker-repair
+    paths:
+      - "bot/**"
+      - ".github/workflows/bot-tests.yml"
+  pull_request:
+    paths:
+      - "bot/**"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bot
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: bot/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run bot tests
+        run: npm test

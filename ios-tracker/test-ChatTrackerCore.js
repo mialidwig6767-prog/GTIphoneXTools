@@ -101,6 +101,8 @@ assert.deepEqual(parsedNoTimeColon, {
   time: undefined, nickname: "Ivan_Ivanov", id: "625",
   text: "Здравствуйте, проверьте моё наказание"
 }, "timestamp is optional and a colon after player ID is accepted");
+assert.ok(core.parseReportText("Ivan_Ivanov[626]:Здравствуйте, помогите"),
+  "no-space colon after ID is a valid report separator");
 assert.ok(core.parseReportText("Ivan_Ivanov[626] Здравствуйте, помогите"),
   "timestamp-free lines without a colon remain accepted");
 assert.ok(core.parseReportText("[18:29] Ivan_Ivanov[627]: Здравствуйте, помогите"),
@@ -109,7 +111,7 @@ assert.equal(core.isPunishmentInquiry("Здравствуйте, проверь�
 assert.equal(core.isPunishmentInquiry("есть ли у меня наказание?"), true);
 assert.equal(core.isPunishmentInquiry("Здравствуйте, помогите с телепортом"), false);
 const ordinaryLine = core.parseReportText("[18:28] Player_Two[524] Обычное сообщение без репорта");
-assert.ok(ordinaryLine, "ordinary message can match text structure but still needs color evidence");
+assert.ok(ordinaryLine, "a visible line with the required structure is parsed regardless of wording or color");
 assert.equal(core.passesColorGate(0.00, 0.00), false,
   "ordinary white/other-color chat is rejected by the color gate");
 assert.equal(core.passesColorGate(0.31, 0.00), false,
@@ -159,6 +161,14 @@ assert.equal(result.added, true);
 result = core.enqueueReport(result.queue, first);
 assert.equal(result.added, true);
 assert.equal(core.currentUnanswered(result.queue).id, "523", "oldest report must be shown first");
+let burstQueue = [];
+for (let i = 1; i <= 75; i++) {
+  const added = core.enqueueReport(burstQueue, { id: String(i), nickname: "Player_" + i, text: "Report " + i, createdAt: i });
+  assert.equal(added.added, true, "report " + i + " must be retained in an unbounded queue");
+  burstQueue = added.queue;
+}
+assert.equal(burstQueue.length, 75, "all 75 reports must remain in the queue");
+assert.equal(core.currentUnanswered(burstQueue).id, "1", "the oldest report remains first in a large queue");
 
 const duplicate = core.enqueueReport(result.queue, first);
 assert.equal(duplicate.added, false);

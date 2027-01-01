@@ -474,118 +474,49 @@ final class SampleHandler: RPBroadcastSampleHandler {
         static let yellowValue = 0.24
     }
 
+    // Accept structured report messages wherever ReplayKit can see them.
+    // Do not require Grand Mobile-specific keywords or red/yellow text colors:
+    // the same Nickname[ID]: message structure may appear in WhatsApp, ChatGPT,
+    // or another visible app while the user has explicitly enabled screen broadcast.
     private func detectColorValidatedReports(_ observations: [VNRecognizedTextObservation], pixelBuffer: CVPixelBuffer, defaults: UserDefaults, capturedAt: TimeInterval) {
-        let pattern = #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\[(\d{1,12})\]\s*:?\s+(.{1,4000}?)\s*$"#
-        let alternatePattern = #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\s*:\s*\[\s*(\d{1,12})\s*\]\s*:\s*(.{1,4000}?)\s*$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let alternateRegex = try? NSRegularExpression(pattern: alternatePattern) else {
-            recordTrackerDiagnostic(defaults, "Отклонено: не удалось создать регулярное выражение структуры.")
-            return
-        }
-        let allFrameCandidates = observations.compactMap { observation -> (text: String, confidence: Double)? in
-            guard let candidate = observation.topCandidates(1).first else { return nil }
-            return (candidate.string, Double(candidate.confidence))
-        }
-        let allFrameLines = allFrameCandidates.map { $0.text }
-        let allFrameText = allFrameLines.joined(separator: " ")
-        let configuredKeywords = defaults.stringArray(forKey: "gtiTrackerReportPatterns")?
-            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            ?? ["репорт", "жалоба", "/report"]
-        func normalizeMarker(_ value: String) -> String {
-            let compatible = value.precomposedStringWithCompatibilityMapping
-                .lowercased(with: Locale(identifier: "ru_RU"))
-                .replacingOccurrences(of: "ё", with: "е")
-            let cleaned = compatible.replacingOccurrences(of: "[^\\p{L}\\p{N}_]+", with: " ", options: .regularExpression)
-            return cleaned.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-        }
-        let normalizedFrame = normalizeMarker(allFrameText)
-        let hasReportContext = configuredKeywords.contains { keyword in
-            let marker = normalizeMarker(keyword)
-            return !marker.isEmpty && normalizedFrame.contains(marker)
-        }
-        var acceptedLines: [String] = []
-        var acceptedConfidences: [Double] = []
-        var lastAcceptedBox: CGRect?
-
-        // Grand Mobile's notification wraps the reporter, ID, and message in
-        // brackets. OCR may split it into several observations, so parse the
-        // joined frame as well as individual chat lines.
-        let legacyPattern = #"(?is)\[\s*🟢?\s*вы не ответили на репорт\s*\]\s*[:：-]\s*\[\s*([\p{L}\p{N}_.-]{1,32})\s*\]\s*\[\s*(\d{1,12})\s*\]\s*[:：;-]\s*\[\s*([\s\S]{1,4000}?)\s*\]"#
-        if let legacyRegex = try? NSRegularExpression(pattern: legacyPattern),
-           let legacyMatch = legacyRegex.firstMatch(in: allFrameText, range: NSRange(allFrameText.startIndex..<allFrameText.endIndex, in: allFrameText)),
-           let nicknameRange = Range(legacyMatch.range(at: 1), in: allFrameText),
-           let idRange = Range(legacyMatch.range(at: 2), in: allFrameText),
-           let bodyRange = Range(legacyMatch.range(at: 3), in: allFrameText) {
-            let nickname = String(allFrameText[nicknameRange])
-            let playerID = String(allFrameText[idRange])
-            let body = String(allFrameText[bodyRange]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if Int(playerID).map({ $0 > 0 }) == true, !body.isEmpty {
-                var offset = 0
-                let matchingConfidences = allFrameCandidates.compactMap { candidate -> Double? in
-                    let candidateRange = NSRange(location: offset, length: (candidate.text as NSString).length)
-                    offset = NSMaxRange(candidateRange) + 1
-                    return NSIntersectionRange(candidateRange, legacyMatch.range).length > 0 ? candidate.confidence : nil
-                }
-                let confidence = matchingConfidences.min() ?? 0
-                detectReports(
-                    in: "\(nickname)[\(playerID)]: \(body)",
-                    defaults: defaults,
-                    capturedAt: capturedAt,
-                    confidence: confidence,
-                    lineConfidences: [confidence]
-                )
-                return
-            }
-        }
+        // OCR is intentionally app-agnostic: accept the structured player-report
+        // format wherever ReplayKit can see it. No report keyword or pixel color gate.
+        let legacyPattern = try? NSRegularExpression(
+            pattern: #"(?is)\[🟢\s*Вы не ответили на репорт\]\s*:\s*\[([^\]]+)\]\s*\[(\d{1,12})\]\s*:\s*\[([^\]]{1,4000})\]"#,
+            options: []
+        )
+        var candidates: [(text: String, confidence: Double)] = []
         for observation in observations {
             guard let candidate = observation.topCandidates(1).first else { continue }
-            let line = candidate.string
-            if line.range(of: #"^\\s*<ADM>\\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            let line = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty else { continue }
+            // Admin forms are handled by detectAdminActions and must not enter the player report queue.
+            guard line.range(of: #"^\s*<ADM>\b"#, options: [.regularExpression, .caseInsensitive]) == nil else {
                 recordTrackerDiagnostic(defaults, "Пропущена строка <ADM>, она обрабатывается отдельно: \(line)")
                 continue
             }
-            let fullRange = NSRange(line.startIndex..<line.endIndex, in: line)
-            let standardMatch = regex.firstMatch(in: line, range: fullRange)
-            let alternateMatch = alternateRegex.firstMatch(in: line, range: fullRange)
-            guard let match = standardMatch ?? alternateMatch,
-                  let idRange = Range(match.range(at: 3), in: line),
-                  Int(line[idRange]).map({ $0 > 0 }) == true else {
-                let headerPattern = #"^\s*(?:\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s+)?[\p{L}\p{N}_.-]{1,32}\s*\[\s*\d{1,12}\s*\]\s*[:：]?\s*$"#
-                let isHeader = line.range(of: headerPattern, options: [.regularExpression, .caseInsensitive]) != nil
-                if isHeader && hasReportContext {
-                    acceptedLines.append(line)
-                    acceptedConfidences.append(Double(candidate.confidence))
-                    lastAcceptedBox = observation.boundingBox
-                    continue
-                }
-                if !line.uppercased().contains("<ADM>"), let previousBox = lastAcceptedBox, !acceptedLines.isEmpty {
-                    let box = observation.boundingBox
-                    let gap = previousBox.minY - box.maxY
-                    if gap >= -0.01 && gap <= max(previousBox.height * 1.8, 0.025) &&
-                       abs(previousBox.minX - box.minX) <= 0.10 {
-                        acceptedLines[acceptedLines.count - 1] += " " + line
-                        acceptedConfidences[acceptedConfidences.count - 1] =
-                            min(acceptedConfidences[acceptedConfidences.count - 1], Double(candidate.confidence))
-                        lastAcceptedBox = box
-                        continue
-                    }
-                }
-                if line.contains("[") && line.contains("]") && !line.uppercased().contains("<ADM>") {
-                    recordTrackerDiagnostic(defaults, "Отклонено: структура репорта не совпала: \(line)")
-                }
-                continue
+            let confidence = Double(candidate.confidence)
+            candidates.append((line, confidence))
+            if let legacyPattern,
+               let match = legacyPattern.firstMatch(in: line, range: NSRange(line.startIndex..<line.endIndex, in: line)),
+               let nickRange = Range(match.range(at: 1), in: line),
+               let idRange = Range(match.range(at: 2), in: line),
+               let bodyRange = Range(match.range(at: 3), in: line) {
+                let normalized = "\(line[nickRange])[\(line[idRange])]: \(line[bodyRange])"
+                candidates.append((normalized, confidence))
             }
-            guard hasReportContext else {
-                continue
-            }
-            acceptedLines.append(line)
-            acceptedConfidences.append(Double(candidate.confidence))
-            lastAcceptedBox = observation.boundingBox
         }
-        guard !acceptedLines.isEmpty else { return }
-        let text = acceptedLines.joined(separator: "\n")
-        let confidence = acceptedConfidences.reduce(0, +) / Double(acceptedConfidences.count)
-        detectReports(in: text, defaults: defaults, capturedAt: capturedAt, confidence: confidence, lineConfidences: acceptedConfidences)
+        guard !candidates.isEmpty else { return }
+        let text = candidates.map { $0.text }.joined(separator: "\n")
+        let confidences = candidates.map { $0.confidence }
+        let averageConfidence = confidences.reduce(0, +) / Double(confidences.count)
+        detectReports(
+            in: text,
+            defaults: defaults,
+            capturedAt: capturedAt,
+            confidence: averageConfidence,
+            lineConfidences: confidences
+        )
     }
 
     private func recordTrackerDiagnostic(_ defaults: UserDefaults, _ message: String) {
@@ -697,7 +628,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
 
         let reportLinePattern = try? NSRegularExpression(
-            pattern: #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\[(\d{1,12})\]\s*:?\s+(.{1,4000})\s*$"#,
+            pattern: #"^\s*(?:\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+)?([\p{L}\p{N}_.-]{1,32})\[(\d{1,12})\](?:\s*:\s*|\s+)(.{1,4000})\s*$"#,
             options: [.caseInsensitive]
         )
         let alternateReportLinePattern = try? NSRegularExpression(
@@ -753,17 +684,38 @@ final class SampleHandler: RPBroadcastSampleHandler {
             }
             guard !nickname.isEmpty, let numericPlayerID = Int(playerID), numericPlayerID > 0,
                   !body.isEmpty else { continue }
-            guard entry.confidence >= minimumConfidence else {
-                recordTrackerDiagnostic(defaults, "Отклонено: низкая уверенность OCR для репорта ID=\(playerID)")
+
+            // OCR may split one player's message into several observations.
+            // Append continuation lines until another report/admin header appears.
+            var reportConfidence = entry.confidence
+            while index < lineEntries.count {
+                let continuation = lineEntries[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let continuationRange = NSRange(continuation.startIndex..<continuation.endIndex, in: continuation)
+                let startsAnotherReport =
+                    reportLinePattern?.firstMatch(in: continuation, range: continuationRange) != nil ||
+                    alternateReportLinePattern?.firstMatch(in: continuation, range: continuationRange) != nil ||
+                    headerOnlyPattern?.firstMatch(in: continuation, range: continuationRange) != nil
+                let isAdminForm = continuation.range(of: #"^\s*<ADM>\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+                let isNoActiveBanner = noActiveReport?.firstMatch(in: continuation, range: continuationRange) != nil
+                if startsAnotherReport || isAdminForm || isNoActiveBanner { break }
+                let combinedBody = body + " " + continuation
+                if combinedBody.count > 4000 { break }
+                body = combinedBody
+                reportConfidence = min(reportConfidence, lineEntries[index].confidence)
+                index += 1
+            }
+
+            guard reportConfidence >= minimumConfidence else {
+                recordTrackerDiagnostic(defaults, "Отклонено: низкая уверенность OCR для репорта ID=\\(playerID)")
                 continue
             }
             parsedReports.append([
                 "nickname": nickname,
                 "id": playerID,
-                "text": body,
+                "text": body.trimmingCharacters(in: .whitespacesAndNewlines),
                 "createdAt": capturedAt + Double(parsedReports.count) * 0.0001,
                 "frameOrder": parsedReports.count,
-                "confidence": entry.confidence
+                "confidence": reportConfidence
             ])
         }
 
@@ -776,7 +728,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let id = report["id"] as? String ?? ""
             let nickname = report["nickname"] as? String ?? ""
             let body = report["text"] as? String ?? ""
-            let identity = reportIdentity(id: id, nickname: nickname)
+            let identity = reportIdentity(id: id, nickname: nickname, text: body)
             guard !identity.isEmpty, seenIdentitiesThisFrame.insert(identity).inserted else { continue }
             if forceSingleFrame {
                 reportStabilityTimers[identity]?.cancel()
@@ -842,15 +794,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             reportStabilityTimers.removeValue(forKey: key)
             reportStability.removeValue(forKey: key)
         }
-        if reportStability.count > 80 {
-            let keep = reportStability.sorted { $0.value.stableSince > $1.value.stableSince }.prefix(80)
-            let keepKeys = Set(keep.map { $0.key })
-            for key in reportStability.keys where !keepKeys.contains(key) {
-                reportStabilityTimers[key]?.cancel()
-                reportStabilityTimers.removeValue(forKey: key)
-            }
-            reportStability = Dictionary(uniqueKeysWithValues: keep.map { ($0.key, $0.value) })
-        }
+        // Keep every simultaneous OCR candidate; busy chats can show far more than 80 reports before the 0.75 s confirmation window expires.
         guard !stableReports.isEmpty else { return }
         parsedReports = stableReports
         let now = Date().timeIntervalSince1970
@@ -958,7 +902,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         defaults.set(recent, forKey: "gtiTrackerNotifiedReports")
     }
 
-    private func reportIdentity(id: String, nickname: String) -> String {
+    private func reportIdentity(id: String, nickname: String, text: String) -> String {
         func normalize(_ value: String) -> String {
             let compatible = value.precomposedStringWithCompatibilityMapping
                 .lowercased(with: Locale(identifier: "ru_RU"))
@@ -967,7 +911,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let cleaned = compatible.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
             return cleaned.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         }
-        return "\(id.trimmingCharacters(in: .whitespacesAndNewlines))|\(normalize(nickname))"
+        return "\(id.trimmingCharacters(in: .whitespacesAndNewlines))|\(normalize(nickname))|\(normalize(text))"
     }
 
     private func ocrTextVersionsCompatible(_ lhs: String, _ rhs: String) -> Bool {

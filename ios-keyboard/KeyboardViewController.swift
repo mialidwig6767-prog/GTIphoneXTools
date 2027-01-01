@@ -154,6 +154,13 @@ final class KeyboardViewController: UIInputViewController {
             inputView.backgroundColor = keyboardBackground
             inputView.isOpaque = true
         }
+        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) != nil,
+           let shared = UserDefaults(suiteName: appGroup) {
+            shared.set(true, forKey: "gtiKeyboardWasLaunched")
+            shared.set(hasFullAccess, forKey: "gtiKeyboardHasFullAccess")
+            shared.set(Date().timeIntervalSince1970, forKey: "gtiKeyboardLastSeenAt")
+            shared.synchronize()
+        }
         selectedMapCommand = UserDefaults.standard.string(forKey: "lastSelectedMapCommand")
         let defaults = UserDefaults(suiteName: appGroup)
         let savedLevel = defaults?.integer(forKey: "adminLevel") ?? 1
@@ -164,6 +171,16 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+
+        // Refresh the setup handshake every time the keyboard becomes active.
+        // This lets the host app observe a Full Access change after returning from Settings.
+        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) != nil,
+           let shared = UserDefaults(suiteName: appGroup) {
+            shared.set(true, forKey: "gtiKeyboardWasLaunched")
+            shared.set(hasFullAccess, forKey: "gtiKeyboardHasFullAccess")
+            shared.set(Date().timeIntervalSince1970, forKey: "gtiKeyboardLastSeenAt")
+            shared.synchronize()
+        }
 
         // The keyboard UI and its height are initialized in viewDidLoad.
         // Rebuilding the entire input view during the system's keyboard
