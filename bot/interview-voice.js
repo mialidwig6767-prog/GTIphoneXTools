@@ -107,6 +107,7 @@ function createVoiceService({ apiKey = process.env.OPENAI_API_KEY } = {}) {
     await ensureTtsConnection();
     return new Promise((resolve, reject) => {
       const chunks = [];
+      let spokenTranscript = "";
       let settled = false;
       const timer = setTimeout(() => finish(new Error("Realtime speech generation timed out.")), 60000);
       const finish = error => {
@@ -116,13 +117,19 @@ function createVoiceService({ apiKey = process.env.OPENAI_API_KEY } = {}) {
         ttsSocket?.off("error", onError);
         if (error) reject(error);
         else if (!chunks.length) reject(new Error("Realtime TTS returned no audio."));
-        else resolve(pcm24MonoTo48Stereo(Buffer.concat(chunks)));
+        else {
+          const normalize = value => String(value || "").toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+          if (!spokenTranscript || normalize(spokenTranscript) !== normalize(text)) reject(new Error("Realtime TTS did not read the prompt verbatim; interview paused to avoid changing the question."));
+          else resolve(pcm24MonoTo48Stereo(Buffer.concat(chunks)));
+        }
       };
       const onError = error => finish(error);
       const onMessage = raw => {
         let event;
         try { event = JSON.parse(raw.toString()); } catch { return; }
         if (event.type === "response.output_audio.delta" && event.delta) chunks.push(Buffer.from(event.delta, "base64"));
+        if (event.type === "response.output_audio_transcript.delta" && event.delta) spokenTranscript += event.delta;
+        if (event.type === "response.output_audio_transcript.done" && event.transcript) spokenTranscript = event.transcript;
         if (event.type === "error") finish(new Error(event.error?.message || "Realtime TTS API error."));
         if (event.type === "response.done") {
           if (event.response?.status !== "completed") finish(new Error("Realtime TTS response did not complete."));
