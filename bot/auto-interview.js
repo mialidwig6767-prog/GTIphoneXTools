@@ -1,0 +1,321 @@
+"use strict";
+
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, RoleSelectMenuBuilder, ChannelType, EmbedBuilder } = require("discord.js");
+const stateApi = require("./interview-state");
+const questions = require("./interview-questions");
+const { createVoiceService } = require("./interview-voice");
+const recruitment = require("./recruitment");
+
+const OWNER_ID = process.env.BOT_OWNER_ID || "1424314972795830282";
+const DATA_DIR = process.env.BOT_DATA_DIR || path.join(__dirname, "data");
+const STATE_FILE = path.join(DATA_DIR, "auto-interview.json");
+const TICK_MS = 15_000;
+const COOLDOWN_MS = 3 * 86400000;
+let state = stateApi.readState(STATE_FILE), clientRef = null, callbacks = {}, timer = null, cycleRunning = false;
+const decisionLocks = new Set();
+const save = () => stateApi.writeState(STATE_FILE, state);
+const isOwner = id => id === OWNER_ID;
+
+function panel() {
+  const s = state.settings;
+  const lines = [
+    "**Состояние:** " + (s.enabled ? "🟢 Включён" : "🔴 Выключен"),
+    "**Ожидание:** " + (s.waitingVoiceChannelId ? "<#" + s.waitingVoiceChannelId + ">" : "не настроено"),
+    "**Обзвон:** " + (s.interviewVoiceChannelId ? "<#" + s.interviewVoiceChannelId + ">" : "не настроено"),
+    "**Ожидание результата:** " + (s.resultVoiceChannelId ? "<#" + s.resultVoiceChannelId + ">" : "не настроено"),
+    "**Отчёты:** " + (s.resultsTextChannelId ? "<#" + s.resultsTextChannelId + ">" : "не настроено"),
+    "**Роль кандидата:** " + (s.candidateRoleId ? "<@&" + s.candidateRoleId + ">" : "не настроена"),
+    "**Assistant:** " + (s.assistantRoleId ? "<@&" + s.assistantRoleId + ">" : "не настроена"),
+    "**Media:** " + (s.mediaRoleId ? "<@&" + s.mediaRoleId + ">" : "не настроена"),
+    "**Следующий цикл:** " + (state.cycle.nextAt ? "<t:" + Math.floor(Date.parse(state.cycle.nextAt) / 1000) + ":F>" : "после завершения текущего цикла"),
+    "**Текущий статус:** " + state.cycle.status + (state.cycle.stopReason ? " — " + state.cycle.stopReason : ""),
+    "",
+    "15 вопросов по роли кандидата. ИИ оценивает ответы от 0 до 15, порог 8,5. Окончательное решение принимает только руководство.",
+    "Перед ответами бот запрашивает согласие на преобразование голоса в текст и ИИ-оценку. Аудиофайлы не сохраняются."
+  ];
+  return {
+    embeds: [new EmbedBuilder().setColor(0xD4AF37).setTitle("🤖 XenoCore Auto Interview").setDescription(lines.join("\n"))],
+    components: [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("interview:toggle").setLabel(s.enabled ? "🔴 Выключить обзвон" : "🟢 Включить обзвон").setStyle(s.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("interview:channels").setLabel("Каналы").setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId("interview:roles").setLabel("Роли").setStyle(ButtonStyle.Secondary)
+      ),
+      new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("interview:resume").setLabel("Возобновить после сбоя").setStyle(ButtonStyle.Secondary).setDisabled(state.cycle.status !== "failed"))
+    ],
+    ephemeral: true
+  };
+}
+
+function channelPanel() {
+  const defs = [
+    ["waitingVoiceChannelId", "Канал ожидания собеседования", [ChannelType.GuildVoice, ChannelType.GuildStageVoice]],
+    ["interviewVoiceChannelId", "Канал обзвона", [ChannelType.GuildVoice, ChannelType.GuildStageVoice]],
+    ["resultVoiceChannelId", "Канал ожидания результата", [ChannelType.GuildVoice, ChannelType.GuildStageVoice]],
+    ["resultsTextChannelId", "Текстовый канал результатов", [ChannelType.GuildText, ChannelType.GuildAnnouncement]]
+  ];
+  const rows = defs.map(([key, placeholder, types]) => new ActionRowBuilder().addComponents(
+    new ChannelSelectMenuBuilder().setCustomId("interview:channel:" + key).setPlaceholder(placeholder).setChannelTypes(...types).setMinValues(1).setMaxValues(1)
+  ));
+  rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("interview:back").setLabel("Назад").setStyle(ButtonStyle.Secondary)));
+  return { content: "Выберите каналы для Auto Interview. Настройки сохраняются автоматически.", components: rows, ephemeral: true };
+}
+
+function rolePanel() {
+  const defs = [["candidateRoleId", "Роль «Кандидат на собеседование»"], ["assistantRoleId", "Роль «Assistant»"], ["mediaRoleId", "Роль «Media»"]];
+  const rows = defs.map(([key, placeholder]) => new ActionRowBuilder().addComponents(
+    new RoleSelectMenuBuilder().setCustomId("interview:role:" + key).setPlaceholder(placeholder).setMinValues(1).setMaxValues(1)
+  ));
+  rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("interview:back").setLabel("Назад").setStyle(ButtonStyle.Secondary)));
+  return { content: "Выберите роли. При одобрении бот повторно проверит тип заявления и выдаст только соответствующую роль.", components: rows, ephemeral: true };
+}
+
+async function preflight(guild) {
+  const s = state.settings;
+  if (!stateApi.hasRequiredSettings(s)) throw new Error("Не настроены все каналы и роли Auto Interview.");
+  const ids = [s.waitingVoiceChannelId, s.interviewVoiceChannelId, s.resultVoiceChannelId, s.resultsTextChannelId];
+  const channels = await Promise.all(ids.map(id => guild.channels.fetch(id).catch(() => null)));
+  if (channels.some(x => !x)) throw new Error("Один или несколько каналов удалены или недоступны.");
+  if (!channels[0].isVoiceBased() || !channels[1].isVoiceBased() || !channels[2].isVoiceBased() || !channels[3].isTextBased()) throw new Error("Типы каналов не соответствуют настройкам Auto Interview.");
+  const roles = await Promise.all([s.candidateRoleId, s.assistantRoleId, s.mediaRoleId].map(id => guild.roles.fetch(id).catch(() => null)));
+  if (roles.some(x => !x || x.managed)) throw new Error("Одна из ролей не найдена или управляется интеграцией.");
+  const me = guild.members.me || await guild.members.fetchMe();
+  if (!me.permissions.has("MoveMembers") || !me.permissions.has("Connect") || !me.permissions.has("Speak") || !me.permissions.has("ManageRoles")) throw new Error("Боту нужны права «Перемещать участников», «Подключаться», «Говорить» и «Управлять ролями».");
+  if (roles.some(x => x.position >= me.roles.highest.position)) throw new Error("Роли Auto Interview должны находиться ниже высшей роли бота.");
+  for (const channel of channels) if (!channel.permissionsFor(me)?.has("ViewChannel")) throw new Error("У бота нет доступа к одному из каналов Auto Interview.");
+  return { waiting: channels[0], interview: channels[1], result: channels[2], reports: channels[3] };
+}
+
+function syncCandidates() {
+  for (const row of recruitment.getApprovedInterviewCandidates()) {
+    stateApi.enqueueCandidate(state, { userId: row.userId, guildId: row.guildId, kind: row.kind, applicationId: row.applicationId });
+  }
+  save();
+}
+
+function reportEmbeds(result) {
+  const embeds = [new EmbedBuilder().setColor(result.assessment.passedThreshold ? 0x2ECC71 : 0xE67E22)
+    .setTitle("🤖 Auto Interview — " + result.assessment.label)
+    .setDescription("**Кандидат:** <@" + result.userId + "> (" + result.userId + ")\\n**Заявление:** https://discord.com/channels/" + result.guildId + "/" + result.applicationId + "\\n**Результат:** " + result.assessment.total + "/15\\n**Порог:** 8,5/15 — " + (result.assessment.passedThreshold ? "достигнут" : "не достигнут") + "\\n**Рекомендация ИИ:** " + (result.assessment.passedThreshold ? "можно рассмотреть одобрение" : "рекомендуется дополнительная проверка") + "\\n\\nРешение принимает только руководство.")];
+  for (let group = 0; group < 3; group++) {
+    const e = new EmbedBuilder().setColor(0x34495E).setTitle("Ответы кандидата — " + (group * 5 + 1) + "–" + (group * 5 + 5));
+    for (const item of result.assessment.details.slice(group * 5, group * 5 + 5)) {
+      const answer = item.answer ? item.answer.slice(0, 420) : "Ответ не получен.";
+      const reason = String(item.reason || "Без пояснения.").slice(0, 180);
+      e.addFields({ name: item.question.slice(0, 240), value: "**Ответ:** " + answer + "\\n**Оценка:** " + item.points + "/1\\n**Пояснение:** " + reason });
+    }
+    embeds.push(e);
+  }
+  return embeds;
+}
+
+async function publishResult(result) {
+  const channel = await clientRef.channels.fetch(state.settings.resultsTextChannelId).catch(() => null);
+  if (!channel?.isTextBased()) throw new Error("Текстовый канал результатов недоступен.");
+  const embeds = reportEmbeds(result);
+  await channel.send({ embeds: embeds.slice(0, 3), allowedMentions: { parse: [] } });
+  const last = await channel.send({
+    embeds: [embeds[3]],
+    components: [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId("interview:decision:approved:" + result.id).setLabel("✅ Одобрить").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId("interview:decision:rejected:" + result.id).setLabel("❌ Отказать").setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId("interview:decision:reinterview:" + result.id).setLabel("🔄 Повторное собеседование").setStyle(ButtonStyle.Secondary)
+    )],
+    allowedMentions: { parse: [] }
+  });
+  result.messageId = last.id; result.deliveryPending = false; result.deliveredAt = new Date().toISOString(); save();
+}
+
+async function sendCandidateDm(userId, decision, kind) {
+  try {
+    const user = await clientRef.users.fetch(userId);
+    const text = decision === "approved" ? "✅ Ваше собеседование в XenoCore | HQ одобрено. Вам выдана роль " + (kind === "assistant" ? "Assistant" : "Media") + "."
+      : decision === "rejected" ? "❌ По итогам собеседования руководство отказало в назначении."
+      : "🔄 Руководство назначило повторное собеседование. Вы будете добавлены в очередь.";
+    await user.send({ content: text, components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("dm:delete:" + userId).setLabel("🗑️").setStyle(ButtonStyle.Danger))] });
+  } catch (error) { console.warn("Auto Interview candidate DM could not be delivered:", error.message); }
+}
+
+async function interviewCandidate(candidate, channels, voice) {
+  const guild = await clientRef.guilds.fetch(candidate.guildId);
+  const member = await guild.members.fetch(candidate.userId).catch(() => null);
+  if (!member || member.voice.channelId !== channels.waiting.id) {
+    stateApi.markAbsent(state, candidate.userId); save(); return { absent: true };
+  }
+  if (!stateApi.claimCandidate(state, candidate.userId)) return { skipped: true };
+  save();
+  await member.voice.setChannel(channels.interview.id, "XenoCore Auto Interview");
+  if (!candidate.consent) {
+    await voice.speak("Здравствуйте! Это автоматическое собеседование XenoCore. Ваш голос будет преобразован в текст и отправлен на автоматическую оценку ответов. Аудиозапись не сохраняется. Скажите «согласен» или «не согласен», чтобы подтвердить согласие.");
+    const consentText = await voice.answer(candidate.userId);
+    candidate.consent = /\\b(согласен|согласна|даю согласие|я согласен|я согласна)\\b/i.test(consentText);
+    candidate.consentText = consentText;
+    candidate.consentDeclined = !candidate.consent;
+    save();
+  }
+  if (candidate.consent) {
+    const track = questions.getTrack(candidate.kind);
+    if (!track || track.questions.length !== 15) throw new Error("Validated interview track is unavailable.");
+    candidate.answers = candidate.answers || {};
+    for (let i = Number(candidate.questionIndex || 0); i < track.questions.length; i++) {
+      const q = track.questions[i];
+      await voice.speak("Вопрос " + (i + 1) + ". " + q.question);
+      const answer = await voice.answer(candidate.userId);
+      candidate.answers[q.id] = answer || "";
+      candidate.questionIndex = i + 1;
+      candidate.lastAnswerSavedAt = new Date().toISOString();
+      save();
+    }
+  }
+  let assessment;
+  if (candidate.consentDeclined) {
+    const track = questions.getTrack(candidate.kind);
+    assessment = { kind: candidate.kind, label: track.label, maxPoints: 15, passThreshold: 8.5, total: 0, passedThreshold: false, details: track.questions.map(q => ({ questionId: q.id, question: q.question, answer: "", points: 0, reason: "Кандидат не дал согласие на обработку голосового ответа.", criteria: q.criteria })), assessmentSource: "consent-declined" };
+  } else assessment = await questions.evaluateInterviewWithAI(candidate.kind, candidate.answers || {});
+  const resultId = crypto.randomUUID();
+  const result = { id: resultId, userId: candidate.userId, guildId: candidate.guildId, kind: candidate.kind, applicationId: candidate.applicationId, assessment, status: "pending", createdAt: new Date().toISOString(), deliveryPending: true };
+  state.results[resultId] = result;
+  if (!stateApi.completeCandidate(state, candidate.userId, resultId)) throw new Error("Could not complete candidate state transition.");
+  save();
+  await member.voice.setChannel(channels.result.id, "Interview completed; waiting for leadership decision").catch(() => {});
+  await voice.speak("Спасибо! Собеседование завершено. Ожидайте решения руководства.");
+  await publishResult(result);
+  return { completed: true, result };
+}
+
+async function runCycle(guild, channels) {
+  if (cycleRunning) return;
+  cycleRunning = true;
+  const voice = createVoiceService();
+  try {
+    const started = stateApi.beginCycle(state);
+    if (!started.started) {
+      if (started.reason === "empty") { state.cycle.finishedAt = new Date().toISOString(); state.cycle.nextAt = new Date(Date.now() + 2 * 3600000).toISOString(); save(); }
+      return;
+    }
+    save();
+    await voice.connect(channels.interview);
+    const absent = [];
+    for (const userId of started.candidateIds) {
+      const c = state.candidates[userId];
+      if (!c || !["queued", "absent"].includes(c.status)) continue;
+      const outcome = await interviewCandidate(c, channels, voice);
+      if (outcome.absent) absent.push(userId);
+    }
+    if (absent.length) {
+      await channels.reports.send({ content: "⏳ Не удалось вызвать следующих кандидатов: " + absent.map(id => "<@" + id + ">").join(", ") + ". Напишите сюда в течение 5 минут, если готовы пройти собеседование сейчас.", allowedMentions: { parse: [], users: absent } });
+      const messages = await channels.reports.awaitMessages({ filter: m => absent.includes(m.author.id) && !m.author.bot, time: 300000, max: absent.length }).catch(() => null);
+      const replied = new Set([...(messages?.values?.() || [])].map(m => m.author.id));
+      for (const userId of replied) {
+        const c = state.candidates[userId];
+        if (!c || c.status !== "absent") continue;
+        c.status = "queued"; save();
+        await interviewCandidate(c, channels, voice);
+      }
+    }
+    stateApi.finishCycle(state); save();
+  } catch (error) {
+    stateApi.failCycle(state, error.message); save();
+    await channels.reports.send({ content: "🚨 **Auto Interview остановлен из-за технической ошибки.**\\n" + String(error.message).slice(0, 1200) + "\\nСохранённые ответы оставлены в очереди. После исправления нажмите «Возобновить после сбоя».", allowedMentions: { parse: [] } }).catch(() => {});
+    console.error("Auto Interview cycle stopped:", error);
+  } finally {
+    await voice.disconnect().catch(() => {});
+    cycleRunning = false;
+  }
+}
+
+async function tick() {
+  if (!clientRef?.isReady?.() || !state.settings.enabled || cycleRunning) return;
+  try {
+    syncCandidates();
+    for (const result of Object.values(state.results).filter(r => r.deliveryPending && r.status === "pending")) await publishResult(result);
+    const due = !state.cycle.nextAt || Date.now() >= Date.parse(state.cycle.nextAt);
+    if (!due || state.cycle.status === "failed" || state.cycle.status === "running") return;
+    const guildIds = [...new Set(Object.values(state.candidates).filter(c => ["queued", "absent"].includes(c.status)).map(c => c.guildId))];
+    if (!guildIds.length) return;
+    if (guildIds.length > 1) throw new Error("Auto Interview supports one configured Discord server at a time; multiple candidate guilds were found.");
+    const guild = await clientRef.guilds.fetch(guildIds[0]);
+    const channels = await preflight(guild);
+    await runCycle(guild, channels);
+  } catch (error) { console.error("Auto Interview scheduler error:", error); }
+}
+
+async function handle(interaction) {
+  const id = String(interaction.customId || "");
+  if (!id.startsWith("interview:")) return false;
+  if (!isOwner(interaction.user.id) && !id.startsWith("interview:decision:")) {
+    await interaction.reply({ content: "Настраивать и запускать Auto Interview может только Создатель.", ephemeral: true }); return true;
+  }
+  if (id === "interview:toggle") {
+    if (!state.settings.enabled) {
+      try { await preflight(interaction.guild); }
+      catch (error) { await interaction.reply({ content: "❌ Не удалось включить обзвон: " + error.message, ephemeral: true }); return true; }
+      state.settings.enabled = true; state.cycle.nextAt = new Date().toISOString();
+    } else state.settings.enabled = false;
+    save(); await interaction.update(panel()); tick().catch(console.error); return true;
+  }
+  if (id === "interview:channels") { await interaction.reply(channelPanel()); return true; }
+  if (id === "interview:roles") { await interaction.reply(rolePanel()); return true; }
+  if (id === "interview:back") { await interaction.update(panel()); return true; }
+  if (id === "interview:resume") {
+    if (state.cycle.status !== "failed") { await interaction.reply({ content: "Нет остановленного цикла.", ephemeral: true }); return true; }
+    if (!stateApi.resumeAfterFailure(state)) { await interaction.reply({ content: "Не удалось возобновить цикл. Проверьте, включён ли обзвон.", ephemeral: true }); return true; }
+    save(); await interaction.update(panel()); tick().catch(console.error); return true;
+  }
+  if (interaction.isChannelSelectMenu() && id.startsWith("interview:channel:")) {
+    const key = id.split(":")[2];
+    if (!["waitingVoiceChannelId", "interviewVoiceChannelId", "resultVoiceChannelId", "resultsTextChannelId"].includes(key)) { await interaction.reply({ content: "Неизвестный параметр канала.", ephemeral: true }); return true; }
+    const channel = await interaction.guild.channels.fetch(interaction.values[0]).catch(() => null);
+    if (!channel || (key === "resultsTextChannelId" ? !channel.isTextBased() : !channel.isVoiceBased())) { await interaction.reply({ content: "Выбран канал неподходящего типа.", ephemeral: true }); return true; }
+    state.settings[key] = channel.id; save(); await interaction.update(channelPanel()); return true;
+  }
+  if (interaction.isRoleSelectMenu() && id.startsWith("interview:role:")) {
+    const key = id.split(":")[2];
+    if (!["candidateRoleId", "assistantRoleId", "mediaRoleId"].includes(key)) { await interaction.reply({ content: "Неизвестный параметр роли.", ephemeral: true }); return true; }
+    const role = await interaction.guild.roles.fetch(interaction.values[0]).catch(() => null);
+    const me = interaction.guild.members.me || await interaction.guild.members.fetchMe();
+    if (!role || role.managed || role.position >= me.roles.highest.position || !me.permissions.has("ManageRoles")) { await interaction.reply({ content: "Бот не может управлять этой ролью. Проверьте право «Управлять ролями» и иерархию.", ephemeral: true }); return true; }
+    state.settings[key] = role.id; save(); await interaction.update(rolePanel()); return true;
+  }
+  if (id.startsWith("interview:decision:")) {
+    const [, , decision, resultId] = id.split(":");
+    if (!["approved", "rejected", "reinterview"].includes(decision) || !callbacks.isReviewer?.(interaction)) { await interaction.reply({ content: "Недостаточно прав для решения по собеседованию.", ephemeral: true }); return true; }
+    if (decisionLocks.has(resultId)) { await interaction.reply({ content: "Это решение уже обрабатывается.", ephemeral: true }); return true; }
+    const result = state.results[resultId];
+    if (!result || result.status !== "pending" || result.guildId !== interaction.guildId) { await interaction.reply({ content: "Отчёт уже обработан или недоступен.", ephemeral: true }); return true; }
+    if (decision === "reinterview" && Date.now() - Date.parse(result.createdAt) < COOLDOWN_MS) { await interaction.reply({ content: "Повторное собеседование возможно только через 3 дня после предыдущего.", ephemeral: true }); return true; }
+    const member = await interaction.guild.members.fetch(result.userId).catch(() => null);
+    if (!member) { await interaction.reply({ content: "Кандидат больше не состоит на сервере.", ephemeral: true }); return true; }
+    const correctRoleId = stateApi.roleForKind(state.settings, result.kind);
+    if (decision === "approved") {
+      const role = correctRoleId && await interaction.guild.roles.fetch(correctRoleId).catch(() => null);
+      const bot = interaction.guild.members.me || await interaction.guild.members.fetchMe();
+      if (!role || role.managed || role.position >= bot.roles.highest.position || !bot.permissions.has("ManageRoles")) { await interaction.reply({ content: "Нельзя выдать правильную роль. Проверьте настройки и иерархию ролей.", ephemeral: true }); return true; }
+    }
+    decisionLocks.add(resultId);
+    try {
+      if (decision !== "reinterview" && state.settings.candidateRoleId) await member.roles.remove(state.settings.candidateRoleId, "Auto Interview decision");
+      if (decision === "approved") await member.roles.add(correctRoleId, "Auto Interview approved by leadership");
+      const outcome = stateApi.decideResult(state, resultId, decision, interaction.user.id);
+      if (!outcome.ok) throw new Error(outcome.reason);
+      save();
+      await interaction.update({ content: "Решение сохранено: **" + (decision === "approved" ? "одобрено" : decision === "rejected" ? "отказ" : "повторное собеседование") + "**.", embeds: interaction.message.embeds, components: [] });
+      await sendCandidateDm(result.userId, decision, result.kind);
+    } catch (error) { await interaction.reply({ content: "Не удалось применить решение: " + error.message, ephemeral: true }).catch(() => {}); }
+    finally { decisionLocks.delete(resultId); }
+    return true;
+  }
+  return false;
+}
+
+function start(client, options = {}) {
+  clientRef = client; callbacks = options;
+  if (state.cycle.status === "running") { stateApi.failCycle(state, "Bot restarted during an active interview.", Date.now()); save(); }
+  if (timer) clearInterval(timer);
+  timer = setInterval(() => tick().catch(error => console.error("Auto Interview tick:", error)), TICK_MS);
+  tick().catch(error => console.error("Auto Interview startup:", error));
+}
+
+module.exports = { handle, panel, start, tick, getState: () => state };
