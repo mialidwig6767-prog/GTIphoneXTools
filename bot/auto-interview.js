@@ -149,7 +149,7 @@ async function discoverExistingSettings() {
   return changed;
 }
 
-function syncCandidates() {
+async function syncCandidates() {
   const groups = new Map();
   for (const row of recruitment.getApprovedInterviewCandidates()) {
     const list = groups.get(row.userId) || [];
