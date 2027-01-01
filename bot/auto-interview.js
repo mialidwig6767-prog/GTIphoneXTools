@@ -142,56 +142,82 @@ async function syncCandidates() {
   }
 }
 
-function reportEmbeds(result) {
-  const embeds = [new EmbedBuilder().setColor(result.assessment.passedThreshold ? 0x2ECC71 : 0xE67E22)
-    .setTitle("🤖 Auto Interview — " + result.assessment.label)
-    .setDescription("**Кандидат:** <@" + result.userId + "> (" + result.userId + ")\n**Заявление:** https://discord.com/channels/" + result.guildId + "/" + result.applicationId + "\n**Результат:** " + result.assessment.total + "/15\n**Порог:** 8,5/15 — " + (result.assessment.passedThreshold ? "достигнут" : "не достигнут") + "\n**Рекомендация ИИ:** " + String(result.assessment.recommendation || (result.assessment.passedThreshold ? "Порог достигнут; можно рассмотреть заявку." : "Рекомендуется дополнительная проверка.")) + "\n\nРешение принимает только руководство.")];
-  embeds[0].addFields({ name: "Имя кандидата", value: String(result.candidateName || "Без имени").slice(0, 100) });
-  for (let group = 0; group < 3; group++) {
-    const e = new EmbedBuilder().setColor(0x34495E).setTitle("Ответы кандидата — " + (group * 5 + 1) + "–" + (group * 5 + 5));
-    for (const item of result.assessment.details.slice(group * 5, group * 5 + 5)) {
-      const answer = item.answer ? item.answer.slice(0, 420) : "Ответ не получен.";
-      const reason = String(item.reason || "Без пояснения.").slice(0, 180);
-      e.addFields({ name: item.question.slice(0, 240), value: "**Ответ:** " + answer + "\n**Оценка:** " + item.points + "/1\n**Пояснение:** " + reason });
-    }
-    embeds.push(e);
+function splitReportText(value, limit = 430) {
+  let rest = String(value || "");
+  if (!rest) return ["Ответ не получен."];
+  const parts = [];
+  while (rest.length > limit) {
+    let cut = rest.lastIndexOf(" ", limit);
+    if (cut < Math.floor(limit * 0.65)) cut = limit;
+    parts.push(rest.slice(0, cut));
+    rest = rest.slice(cut).trimStart();
   }
-  return embeds;
+  if (rest) parts.push(rest);
+  return parts;
+}
+
+function reportEmbeds(result) {
+  const recommendation = String(result.assessment.recommendation || (result.assessment.passedThreshold ? "Порог достигнут; можно рассмотреть заявку." : "Рекомендуется дополнительная проверка.")).slice(0, 800);
+  const header = new EmbedBuilder().setColor(result.assessment.passedThreshold ? 0x2ECC71 : 0xE67E22)
+    .setTitle("🤖 Auto Interview — " + result.assessment.label)
+    .setDescription("**Кандидат:** <@" + result.userId + "> (" + result.userId + ")\n**Заявление:** https://discord.com/channels/" + result.guildId + "/" + result.applicationId + "\n**Результат:** " + result.assessment.total + "/15\n**Порог:** 8,5/15 — " + (result.assessment.passedThreshold ? "достигнут" : "не достигнут") + "\n**Рекомендация ИИ:** " + recommendation + "\n\nРешение принимает только руководство.")
+    .addFields({ name: "Имя кандидата", value: String(result.candidateName || "Без имени").slice(0, 100) });
+  const details = [];
+  let fields = [], chars = 0;
+  const flush = () => {
+    if (!fields.length) return;
+    details.push(new EmbedBuilder().setColor(0x34495E).setTitle("Полные ответы — часть " + (details.length + 1)).addFields(fields));
+    fields = []; chars = 0;
+  };
+  result.assessment.details.forEach((item, index) => {
+    const number = index + 1;
+    const answerParts = splitReportText(item.answer);
+    const reason = String(item.reason || "Без пояснения.").slice(0, 180);
+    const questionText = String(item.question || "Вопрос").slice(0, 300);
+    const firstValue = "**Вопрос:** " + questionText + "\n**Ответ:** " + answerParts[0] + "\n**Оценка:** " + item.points + "/1\n**Пояснение:** " + reason;
+    const questionField = { name: "Вопрос " + number, value: firstValue };
+    if (fields.length >= 5 || chars + questionField.name.length + firstValue.length > 5000) flush();
+    fields.push(questionField); chars += questionField.name.length + firstValue.length;
+    for (let p = 1; p < answerParts.length; p++) {
+      const field = { name: "Вопрос " + number + " — продолжение ответа", value: answerParts[p] };
+      if (fields.length >= 5 || chars + field.name.length + field.value.length > 5000) flush();
+      fields.push(field); chars += field.name.length + field.value.length;
+    }
+  });
+  flush();
+  return { header, details };
 }
 
 async function publishResult(result) {
   const channel = await clientRef.channels.fetch(state.settings.resultsTextChannelId).catch(() => null);
   if (!channel?.isTextBased()) throw new Error("Текстовый канал результатов недоступен.");
-  const embeds = reportEmbeds(result);
-  if (Number(result.deliveryStage || 0) === 0) {
-    const first = await channel.send({ embeds: [embeds[0], embeds[1]], allowedMentions: { parse: [] } });
-    result.headerMessageId = first.id; result.deliveryStage = 1; save();
+  const report = reportEmbeds(result);
+  let stage = Number(result.deliveryStage || 0);
+  if (stage === 0) {
+    const headerMessage = await channel.send({ embeds: [report.header], allowedMentions: { parse: [] } });
+    result.headerMessageId = headerMessage.id; result.deliveryStage = 1; save(); stage = 1;
   }
-  if (Number(result.deliveryStage || 0) === 1) {
-    const second = await channel.send({ embeds: [embeds[2]], allowedMentions: { parse: [] } });
-    result.middleMessageId = second.id; result.deliveryStage = 2; save();
-  }
-  if (Number(result.deliveryStage || 0) === 2) {
-    const last = await channel.send({
-      embeds: [embeds[3]],
-      components: [new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId("interview:decision:approved:" + result.id).setLabel("✅ Одобрить").setStyle(ButtonStyle.Success),
-        new ButtonBuilder().setCustomId("interview:decision:rejected:" + result.id).setLabel("❌ Отказать").setStyle(ButtonStyle.Danger),
-        new ButtonBuilder().setCustomId("interview:decision:reinterview:" + result.id).setLabel("🔄 Повторное собеседование").setStyle(ButtonStyle.Secondary)
-      )],
-      allowedMentions: { parse: [] }
-    });
-    result.messageId = last.id; result.deliveryStage = 3; result.deliveryPending = false; result.deliveredAt = new Date().toISOString(); save();
+  const detailIndex = stage - 1;
+  if (detailIndex < report.details.length) {
+    const isLast = detailIndex === report.details.length - 1;
+    const payload = { embeds: [report.details[detailIndex]], allowedMentions: { parse: [] } };
+    if (isLast) payload.components = [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId("interview:decision:approved:" + result.id).setLabel("✅ Одобрить").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId("interview:decision:rejected:" + result.id).setLabel("❌ Отказать").setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId("interview:decision:reinterview:" + result.id).setLabel("🔄 Повторное собеседование").setStyle(ButtonStyle.Secondary)
+    )];
+    const message = await channel.send(payload);
+    result.detailMessageIds = result.detailMessageIds || [];
+    result.detailMessageIds.push(message.id);
+    result.deliveryStage = stage + 1;
+    if (isLast) {
+      result.messageId = message.id; result.deliveryPending = false; result.deliveredAt = new Date().toISOString();
+    }
+    save();
+  } else if (result.deliveryPending) {
+    result.deliveryPending = false; result.deliveredAt = new Date().toISOString(); save();
   }
 }
-
-async function notifyOwner(message) {
-  try {
-    const owner = await clientRef.users.fetch(OWNER_ID);
-    await owner.send({ content: message, components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("dm:delete:" + OWNER_ID).setLabel("🗑️").setStyle(ButtonStyle.Danger))] });
-  } catch (error) { console.warn("Auto Interview owner notification could not be delivered:", error.message); }
-}
-
 async function sendCandidateDm(userId, decision, kind) {
   try {
     const user = await clientRef.users.fetch(userId);
