@@ -80,12 +80,14 @@ function createVoiceService({ apiKey = process.env.OPENAI_API_KEY } = {}) {
       ttsSocket = new WebSocket("wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini", {
         headers: { Authorization: "Bearer " + apiKey }
       });
+      const created = waitForTtsEvent(["session.created"]);
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("Realtime TTS connection timed out.")), 20000);
         ttsSocket.once("open", () => { clearTimeout(timer); resolve(); });
         ttsSocket.once("error", error => { clearTimeout(timer); reject(error); });
       });
-      await waitForTtsEvent(["session.created"]);
+      await created;
+      const updated = waitForTtsEvent(["session.updated"]);
       sendTtsEvent({
         type: "session.update",
         session: {
@@ -96,7 +98,7 @@ function createVoiceService({ apiKey = process.env.OPENAI_API_KEY } = {}) {
           instructions: "Ты — голосовой ИИ-помощник, не человек. Говори на русском языке чётко, спокойно и без лишних слов. Зачитывай только переданный текст, не добавляй вопросы и комментарии."
         }
       });
-      await waitForTtsEvent(["session.updated"]);
+      await updated;
     })();
     try { await ttsReadyPromise; } finally { ttsReadyPromise = null; }
   }
