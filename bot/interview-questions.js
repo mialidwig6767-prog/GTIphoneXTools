@@ -96,9 +96,22 @@ async function evaluateInterviewWithAI(kind, answers, apiKey = process.env.OPENA
     method: "POST",
     headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: process.env.INTERVIEW_AI_MODEL || "gpt-4o-mini",
-      temperature: 0,
-      response_format: { type: "json_object" },
+      model: process.env.INTERVIEW_AI_MODEL || "gpt-6.2-sol",
+      reasoning_effort: "low",
+      max_completion_tokens: 4000,
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "interview_assessment",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: { results: { type: "array", items: { type: "object", properties: { id: { type: "string" }, points: { type: "number", enum: [0, 0.5, 1] }, reason: { type: "string" } }, required: ["id", "points", "reason"], additionalProperties: false } } },
+            required: ["results"],
+            additionalProperties: false
+          }
+        }
+      },
       messages: [
         { role: "system", content: "Ты оцениваешь ответы на собеседовании. Оценивай смысл, а не точное совпадение формулировок: корректный пересказ получает полный балл. Для каждого вопроса выставь ровно 1, 0.5 или 0. 1 = ответ полно и правильно покрывает критерии; 0.5 = частично правильный ответ; 0 = неправильный или отсутствующий ответ. Не додумывай факты. Для каждого ответа дай краткое объяснение на русском. Верни JSON вида {\"results\":[{\"id\":\"...\",\"points\":1,\"reason\":\"...\"}]}. Не делай вывод о назначении кандидата." },
         { role: "user", content: JSON.stringify({ role: track.label, questions: rubric }) }
