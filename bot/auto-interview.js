@@ -130,15 +130,18 @@ async async function discoverExistingSettings() {
       interviewVoiceChannelId: findVoice(name => name.includes("обзвон")),
       resultVoiceChannelId: findVoice(name => name.includes("ожид") && (name.includes("результ") || name.includes("ответ"))),
       resultsTextChannelId: findText(name => name.includes("результ") && (name.includes("собесед") || name.includes("интервью") || name.includes("обзвон")) || name === "results" || name === "результаты"),
-      candidateRoleId: recruitment.getInterviewSettings().roleId || findRole(name => name.includes("кандидат") && (name.includes("собесед") || name.includes("интервью"))),
+      candidateRoleId: (roleList.some(role => role.id === recruitment.getInterviewSettings().roleId) ? recruitment.getInterviewSettings().roleId : null) || findRole(name => name.includes("кандидат") && (name.includes("собесед") || name.includes("интервью"))),
       assistantRoleId: findRole(name => name === "assistant" || name.includes("assistant") || name.includes("ассистент")),
       mediaRoleId: findRole(name => name === "media" || name.includes("media") || name.includes("медиа"))
     };
     const score = Object.entries(found).filter(([key, value]) => key !== "guildId" && value).length;
     if (score) matches.push({ guild, found, score });
   }
-  if (matches.length !== 1) return false;
-  const { found } = matches[0];
+  if (!matches.length) return false;
+  const maxScore = Math.max(...matches.map(item => item.score));
+  const topMatches = matches.filter(item => item.score === maxScore);
+  if (topMatches.length !== 1) return false;
+  const { found } = topMatches[0];
   for (const key of ["waitingVoiceChannelId", "interviewVoiceChannelId", "resultVoiceChannelId", "resultsTextChannelId", "candidateRoleId", "assistantRoleId", "mediaRoleId"]) {
     if (!state.settings[key] && found[key]) { state.settings[key] = found[key]; changed = true; }
   }
