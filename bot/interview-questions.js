@@ -82,4 +82,47 @@ function evaluateInterview(kind, answers) {
   return { kind, label: track.label, maxPoints: 15, passThreshold: 8.5, total, passedThreshold: total >= 8.5, details };
 }
 
-module.exports = { INTERVIEW_TRACKS, getTrack, scoreAnswer, evaluateInterview };
+
+async function evaluateInterviewWithAI(kind, answers, apiKey = process.env.OPENAI_API_KEY) {
+  const track = getTrack(kind);
+  if (!track) throw new TypeError("Unknown interview track; expected assistant or media.");
+  if (!apiKey) throw new Error("OPENAI_API_KEY is not configured; interview must remain pending for leadership review.");
+  const answerMap = answers && typeof answers === "object" ? answers : {};
+  const rubric = track.questions.map(q => ({
+    id: q.id, question: q.question, criteria: q.criteria,
+    answer: String(answerMap[q.id] || "")
+  }));
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.INTERVIEW_AI_MODEL || "gpt-4o-mini",
+      temperature: 0,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: "Ты оцениваешь ответы на собеседовании. Оценивай смысл, а не точное совпадение формулировок: корректный пересказ получает полный балл. Для каждого вопроса выставь ровно 1, 0.5 или 0. 1 = ответ полно и правильно покрывает критерии; 0.5 = частично правильный ответ; 0 = неправильный или отсутствующий ответ. Не додумывай факты. Для каждого ответа дай краткое объяснение на русском. Верни JSON вида {\"results\":[{\"id\":\"...\",\"points\":1,\"reason\":\"...\"}]}. Не делай вывод о назначении кандидата." },
+        { role: "user", content: JSON.stringify({ role: track.label, questions: rubric }) }
+      ]
+    })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("Interview AI request failed (" + response.status + "): " + String(payload.error?.message || "unknown API error").slice(0, 300));
+  let parsed;
+  try { parsed = JSON.parse(payload.choices?.[0]?.message?.content || "{}"); }
+  catch { throw new Error("Interview AI returned invalid JSON."); }
+  const supplied = new Map((Array.isArray(parsed.results) ? parsed.results : []).map(x => [x.id, x]));
+  const details = track.questions.map(q => {
+    const item = supplied.get(q.id);
+    const points = item && [0, 0.5, 1].includes(Number(item.points)) ? Number(item.points) : null;
+    return {
+      questionId: q.id, question: q.question, answer: String(answerMap[q.id] || ""),
+      points, reason: points === null ? "Оценка ИИ не получена — требуется ручная проверка." : String(item.reason || "Без пояснения."),
+      criteria: [...q.criteria]
+    };
+  });
+  if (details.some(x => x.points === null)) throw new Error("Interview AI did not return a valid score for all 15 questions.");
+  const total = details.reduce((sum, item) => sum + item.points, 0);
+  return { kind, label: track.label, maxPoints: 15, passThreshold: 8.5, total, passedThreshold: total >= 8.5, details, assessedAt: new Date().toISOString(), assessmentSource: "openai-advisory" };
+}
+
+module.exports = { INTERVIEW_TRACKS, getTrack, scoreAnswer, evaluateInterview, evaluateInterviewWithAI };
