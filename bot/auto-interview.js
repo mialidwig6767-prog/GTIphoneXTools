@@ -88,6 +88,9 @@ async function preflight(guild) {
   if (!me.permissions.has("MoveMembers") || !me.permissions.has("Connect") || !me.permissions.has("Speak") || !me.permissions.has("ManageRoles")) throw new Error("Боту нужны права «Перемещать участников», «Подключаться», «Говорить» и «Управлять ролями».");
   if (roles.some(x => x.position >= me.roles.highest.position)) throw new Error("Роли Auto Interview должны находиться ниже высшей роли бота.");
   for (const channel of channels) if (!channel.permissionsFor(me)?.has("ViewChannel")) throw new Error("У бота нет доступа к одному из каналов Auto Interview.");
+  for (const voiceChannel of channels.slice(0, 3)) {
+    if (!voiceChannel.permissionsFor(me)?.has("MoveMembers")) throw new Error("Bot needs Move Members in each interview voice channel.");
+  }
   const interviewPerms = channels[1].permissionsFor(me);
   if (!interviewPerms?.has("Connect") || !interviewPerms.has("Speak")) throw new Error("В канале обзвона нужны права «Подключаться» и «Говорить» для бота.");
   const reportPerms = channels[3].permissionsFor(me);
