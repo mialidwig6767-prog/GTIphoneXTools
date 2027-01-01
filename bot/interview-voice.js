@@ -118,8 +118,13 @@ function createVoiceService({ apiKey = process.env.OPENAI_API_KEY } = {}) {
         if (error) reject(error);
         else if (!chunks.length) reject(new Error("Realtime TTS returned no audio."));
         else {
-          const normalize = value => String(value || "").toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-          if (!spokenTranscript || normalize(spokenTranscript) !== normalize(text)) reject(new Error("Realtime TTS did not read the prompt verbatim; interview paused to avoid changing the question."));
+          const normalize = value => String(value || "").toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(/\s+/).filter(Boolean);
+          const left = normalize(spokenTranscript), right = normalize(text);
+          const row = Array.from({ length: left.length + 1 }, (_, i) => { const r = new Array(right.length + 1); r[0] = i; return r; });
+          for (let j = 0; j <= right.length; j++) row[0][j] = j;
+          for (let i = 1; i <= left.length; i++) for (let j = 1; j <= right.length; j++) row[i][j] = Math.min(row[i - 1][j] + 1, row[i][j - 1] + 1, row[i - 1][j - 1] + (left[i - 1] === right[j - 1] ? 0 : 1));
+          const similarity = 1 - row[left.length][right.length] / Math.max(1, left.length, right.length);
+          if (!spokenTranscript || similarity < 0.88) reject(new Error("Realtime TTS changed too much of the prompt; interview paused to avoid asking a different question."));
           else resolve(pcm24MonoTo48Stereo(Buffer.concat(chunks)));
         }
       };
