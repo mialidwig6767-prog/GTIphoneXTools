@@ -119,12 +119,12 @@ async function syncCandidates() {
   const ambiguous = {};
   const notices = [];
   for (const [userId, rows] of groups) {
-    if (rows.length > 1) {
+    if (rows.length > 1 || !["assistant", "media"].includes(rows[0].kind)) {
       const ids = rows.map(x => x.applicationId).sort();
       ambiguous[userId] = ids;
       const current = state.candidates[userId];
       if (current && ["queued", "absent", "needs_review"].includes(current.status)) current.status = "needs_review";
-      if (JSON.stringify(previous[userId] || []) !== JSON.stringify(ids)) notices.push({ userId, guildId: rows[0].guildId, ids });
+      if (JSON.stringify(previous[userId] || []) !== JSON.stringify(ids)) notices.push({ userId, guildId: rows[0].guildId, ids, unresolvedRole: rows.length === 1 });
       continue;
     }
     const row = rows[0];
@@ -137,7 +137,7 @@ async function syncCandidates() {
   if (notices.length && state.settings.resultsTextChannelId) {
     const channel = await clientRef.channels.fetch(state.settings.resultsTextChannelId).catch(() => null);
     if (channel?.isTextBased()) for (const notice of notices) {
-      await channel.send({ content: "⚠️ У кандидата ID " + notice.userId + " найдено несколько одобренных заявлений на разные направления. Автообзвон приостановлен, чтобы не перепутать роли. Руководству нужно проверить заявления: " + notice.ids.map(id => "https://discord.com/channels/" + notice.guildId + "/" + id).join(" | "), allowedMentions: { parse: [] } });
+      await channel.send({ content: "⚠️ Заявление кандидата ID " + notice.userId + (notice.unresolvedRole ? " не содержит подтверждённую роль Assistant или Media." : " имеет несколько одобренных направлений.") + " Автообзвон приостановлен до проверки руководством: " + notice.ids.map(id => "https://discord.com/channels/" + notice.guildId + "/" + id).join(" | "), allowedMentions: { parse: [] } });
     }
   }
 }
