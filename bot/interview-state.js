@@ -47,6 +47,7 @@ function enqueueCandidate(state, { userId, guildId, kind, applicationId, now = D
   if (!userId || !guildId || !applicationId || !validKind(kind)) throw new TypeError("A verified user, guild, application ID and assistant/media kind are required.");
   const old = state.candidates[userId];
   if (old && old.applicationId === applicationId) return { added: false, candidate: old };
+  if (old && ["queued", "absent", "interviewing", "awaiting_decision", "needs_review"].includes(old.status)) return { added: false, reason: "another-application-pending", candidate: old };
   if (old?.lastInterviewAt && now - Date.parse(old.lastInterviewAt) < 3 * 86400000) return { added: false, reason: "cooldown", candidate: old };
   const candidate = { userId, guildId, kind, applicationId, status: "queued", queuedAt: new Date(now).toISOString(), answers: {}, questionIndex: 0, attempts: (old?.attempts || 0) + 1, lastInterviewAt: old?.lastInterviewAt || null, resultId: null };
   state.candidates[userId] = candidate;
