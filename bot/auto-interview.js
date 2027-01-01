@@ -383,6 +383,24 @@ async function handle(interaction) {
     await interaction.update({ content: "✅ Подтверждение получено. Подключитесь к голосовому каналу ожидания собеседования. Бот проверит ваше присутствие до истечения 5 минут.", components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("dm:delete:" + userId).setLabel("🗑️").setStyle(ButtonStyle.Danger))] });
     return true;
   }
+  if (id.startsWith("interview:consent:")) {
+    const [, , choice, userId] = id.split(":");
+    if (interaction.user.id !== userId) { await interaction.deferUpdate(); return true; }
+    const candidate = state.candidates[userId];
+    if (!["yes", "no"].includes(choice) || !candidate || candidate.status !== "interviewing" || !candidate.consentPromptExpiresAt || Date.now() > candidate.consentPromptExpiresAt) {
+      await interaction.update({ content: "⏰ Запрос согласия уже закрыт.", components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("dm:delete:" + userId).setLabel("🗑️").setStyle(ButtonStyle.Danger))] });
+      return true;
+    }
+    candidate.consentChoice = choice;
+    candidate.consent = choice === "yes";
+    candidate.consentDeclined = choice === "no";
+    save();
+    await interaction.update({
+      content: choice === "yes" ? "✅ Согласие получено. Собеседование начнётся." : "❌ Вы отказались от обработки голоса. Руководство получит уведомление.",
+      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("dm:delete:" + userId).setLabel("🗑️").setStyle(ButtonStyle.Danger))]
+    });
+    return true;
+  }
   if (!isOwner(interaction.user.id) && !id.startsWith("interview:decision:")) {
     await interaction.reply({ content: "Настраивать и запускать Auto Interview может только Создатель.", ephemeral: true }); return true;
   }
