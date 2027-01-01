@@ -143,6 +143,7 @@ function reportEmbeds(result) {
   const embeds = [new EmbedBuilder().setColor(result.assessment.passedThreshold ? 0x2ECC71 : 0xE67E22)
     .setTitle("🤖 Auto Interview — " + result.assessment.label)
     .setDescription("**Кандидат:** <@" + result.userId + "> (" + result.userId + ")\n**Заявление:** https://discord.com/channels/" + result.guildId + "/" + result.applicationId + "\n**Результат:** " + result.assessment.total + "/15\n**Порог:** 8,5/15 — " + (result.assessment.passedThreshold ? "достигнут" : "не достигнут") + "\n**Рекомендация ИИ:** " + String(result.assessment.recommendation || (result.assessment.passedThreshold ? "Порог достигнут; можно рассмотреть заявку." : "Рекомендуется дополнительная проверка.")) + "\n\nРешение принимает только руководство.")];
+  embeds[0].addFields({ name: "Имя кандидата", value: String(result.candidateName || "Без имени").slice(0, 100) });
   for (let group = 0; group < 3; group++) {
     const e = new EmbedBuilder().setColor(0x34495E).setTitle("Ответы кандидата — " + (group * 5 + 1) + "–" + (group * 5 + 5));
     for (const item of result.assessment.details.slice(group * 5, group * 5 + 5)) {
