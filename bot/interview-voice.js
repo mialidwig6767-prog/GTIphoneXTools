@@ -177,7 +177,7 @@ function createVoiceService({ apiKey = process.env.OPENAI_API_KEY } = {}) {
     });
   }
 
-  async function capturePcm(userId, { startTimeoutMs = 10000, maxDurationMs = 90000, silenceMs = 3000 } = {}) {
+  async function capturePcm(userId, { startTimeoutMs = 10000, maxDurationMs = 90000, silenceMs = 4500 } = {}) {
     if (!receiver) throw new Error("Voice receiver is not ready.");
     if (activeUserId) throw new Error("Another candidate is already being captured.");
     activeUserId = userId;
