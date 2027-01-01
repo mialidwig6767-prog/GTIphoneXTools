@@ -92,7 +92,6 @@ function createVoiceService({ apiKey = process.env.OPENAI_API_KEY } = {}) {
         type: "session.update",
         session: {
           type: "realtime",
-          model: "gpt-realtime-2.1-mini",
           output_modalities: ["audio"],
           audio: { output: { format: { type: "audio/pcm", rate: 24000 }, voice: process.env.INTERVIEW_TTS_VOICE || "marin" } },
           instructions: "Ты — голосовой ИИ-помощник, не человек. Говори на русском языке чётко, спокойно и без лишних слов. Зачитывай только переданный текст, не добавляй вопросы и комментарии."
