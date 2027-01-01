@@ -243,7 +243,7 @@ async function interviewCandidate(candidate, channels, voice) {
     assessment = { kind: candidate.kind, label: track.label, maxPoints: 15, passThreshold: 8.5, total: 0, passedThreshold: false, details: track.questions.map(q => ({ questionId: q.id, question: q.question, answer: "", points: 0, reason: "Кандидат не дал согласие на обработку голосового ответа.", criteria: q.criteria })), assessmentSource: "consent-declined", recommendation: "Кандидат не дал согласие на обработку голоса; требуется решение руководства." };
   } else assessment = await questions.evaluateInterviewWithAI(candidate.kind, candidate.answers || {});
   const resultId = crypto.randomUUID();
-  const result = { id: resultId, userId: candidate.userId, guildId: candidate.guildId, kind: candidate.kind, applicationId: candidate.applicationId, assessment, status: "pending", createdAt: new Date().toISOString(), deliveryPending: true };
+  const result = { id: resultId, userId: candidate.userId, candidateName: member.displayName, guildId: candidate.guildId, kind: candidate.kind, applicationId: candidate.applicationId, assessment, status: "pending", createdAt: new Date().toISOString(), deliveryPending: true };
   state.results[resultId] = result;
   if (!stateApi.completeCandidate(state, candidate.userId, resultId)) throw new Error("Could not complete candidate state transition.");
   save();
