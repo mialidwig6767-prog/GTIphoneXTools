@@ -133,7 +133,7 @@ function decideResult(state, resultId, decision, reviewerId, now = Date.now()) {
   else if (decision === "rejected") c.status = "rejected";
   else {
     c.status = "queued"; c.resultId = null; c.queuedAt = new Date(now).toISOString();
-    c.answers = {}; c.questionIndex = 0; c.consent = false; c.consentDeclined = false; c.consentText = null;
+    c.answers = {}; c.questionIndex = 0; c.consent = false; c.consentDeclined = false; c.consentChoice = null; c.consentText = null;
     c.attendConfirmedAt = null; c.attendPromptExpiresAt = null; c.attempts = (c.attempts || 0) + 1;
   }
   return { ok: true, result, candidate: c, roleId: decision === "approved" ? roleForKind(state.settings, c.kind) : null };
