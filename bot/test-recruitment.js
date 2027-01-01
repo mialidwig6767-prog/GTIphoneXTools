@@ -28,4 +28,8 @@ const copied="Я помогал участникам разбираться с �
 const nearCopy="Я помогал участникам разбираться с настройками системы и могу привести конкретные примеры решений. Я умею спокойно объяснять сложные действия и доводить обращения до результата.";
 assert.equal(r.substantiveSimilarity(copied,nearCopy),1,"A full substantive answer copy should be detected.");
 assert.ok(r.substantiveSimilarity(copied,"Я люблю работать в команде, изучать новые инструменты и помогать людям решать разные вопросы.")<0.88,"Generic shared words must not count as a copied answer.");
-console.log("Recruitment validation tests passed:",{assistant:a.score,media:m.score});
+assert.equal(r.REFUSAL_REASONS.length,21,"All refusal reasons should be available to reviewers.");
+assert.ok(r.refusalReason("copy").includes("подтверждено"),"Copy refusal must require confirmed evidence.");
+assert.equal(r.refusalReason("other"),null,"Custom reason must require reviewer text.");
+assert.equal(r.refusalReason("unknown"),null,"Unknown reason IDs must not be accepted.");
+console.log("Recruitment validation tests passed:",{assistant:a.score,media:m.score,refusalReasons:r.REFUSAL_REASONS.length});
