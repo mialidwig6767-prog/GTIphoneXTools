@@ -109,7 +109,7 @@ async function preflight(guild) {
   return { waiting: channels[0], interview: channels[1], result: channels[2], reports: channels[3] };
 }
 
-async async function discoverExistingSettings() {
+async function discoverExistingSettings() {
   const normalize = value => String(value || "").toLocaleLowerCase("ru-RU").replace(/[^a-zа-яё0-9]+/giu, "");
   const unique = values => values.length === 1 ? values[0] : null;
   let changed = false;
