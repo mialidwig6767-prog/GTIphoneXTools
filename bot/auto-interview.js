@@ -281,16 +281,18 @@ async function runCycle(guild, channels) {
     await voice.connect(channels.interview);
     const absent = [];
     for (const userId of started.candidateIds) {
+      if (!state.settings.enabled) break;
       const c = state.candidates[userId];
       if (!c || !["queued", "absent"].includes(c.status)) continue;
       const outcome = await interviewCandidate(c, channels, voice);
       if (outcome.absent) absent.push(userId);
     }
-    if (absent.length) {
+    if (absent.length && state.settings.enabled) {
       await channels.reports.send({ content: "⏳ Кандидаты, которых не удалось вызвать в этом цикле: " + absent.join(", ") + ". Им отправлено личное сообщение с подтверждением посещения на 5 минут.", allowedMentions: { parse: [] } });
       await Promise.all(absent.map(sendAbsentPrompt));
-      await new Promise(resolve => setTimeout(resolve, 300000));
+      for (let waited = 0; waited < 300000 && state.settings.enabled; waited += 1000) await new Promise(resolve => setTimeout(resolve, 1000));
       for (const userId of absent) {
+        if (!state.settings.enabled) break;
         const c = state.candidates[userId];
         if (!c || c.status !== "absent" || !c.attendConfirmedAt || c.attendConfirmedAt > c.attendPromptExpiresAt) continue;
         const member = await guild.members.fetch(userId).catch(() => null);
@@ -299,7 +301,9 @@ async function runCycle(guild, channels) {
         await interviewCandidate(c, channels, voice);
       }
     }
-    stateApi.finishCycle(state); save();
+    stateApi.finishCycle(state);
+    if (!state.settings.enabled) state.cycle.nextAt = null;
+    save();
   } catch (error) {
     stateApi.failCycle(state, error.message); save();
     const alert = "🚨 Auto Interview остановлен из-за технической ошибки. " + String(error.message).slice(0, 900) + " Сохранённые ответы оставлены в очереди. После исправления нажмите «Возобновить после сбоя».";
