@@ -103,11 +103,37 @@ async function preflight(guild) {
   return { waiting: channels[0], interview: channels[1], result: channels[2], reports: channels[3] };
 }
 
-function syncCandidates() {
+async function syncCandidates() {
+  const groups = new Map();
   for (const row of recruitment.getApprovedInterviewCandidates()) {
+    const list = groups.get(row.userId) || [];
+    list.push(row); groups.set(row.userId, list);
+  }
+  const previous = state.ambiguousApplications || {};
+  const ambiguous = {};
+  const notices = [];
+  for (const [userId, rows] of groups) {
+    if (rows.length > 1) {
+      const ids = rows.map(x => x.applicationId).sort();
+      ambiguous[userId] = ids;
+      const current = state.candidates[userId];
+      if (current && ["queued", "absent", "needs_review"].includes(current.status)) current.status = "needs_review";
+      if (JSON.stringify(previous[userId] || []) !== JSON.stringify(ids)) notices.push({ userId, ids });
+      continue;
+    }
+    const row = rows[0];
+    const current = state.candidates[userId];
+    if (current?.status === "needs_review" && current.applicationId === row.applicationId) current.status = "queued";
     stateApi.enqueueCandidate(state, { userId: row.userId, guildId: row.guildId, kind: row.kind, applicationId: row.applicationId });
   }
+  state.ambiguousApplications = ambiguous;
   save();
+  if (notices.length && state.settings.resultsTextChannelId) {
+    const channel = await clientRef.channels.fetch(state.settings.resultsTextChannelId).catch(() => null);
+    if (channel?.isTextBased()) for (const notice of notices) {
+      await channel.send({ content: "⚠️ <@" + notice.userId + "> имеет несколько одобренных заявлений на разные направления. Автообзвон для него приостановлен, чтобы не перепутать роли. Руководству нужно проверить заявления: " + notice.ids.map(id => "https://discord.com/channels/" + (state.candidates[notice.userId]?.guildId || "") + "/" + id).join(" | "), allowedMentions: { users: [notice.userId] } });
+    }
+  }
 }
 
 function reportEmbeds(result) {
@@ -252,7 +278,7 @@ async function runCycle(guild, channels) {
 async function tick() {
   if (!clientRef?.isReady?.() || !state.settings.enabled || cycleRunning) return;
   try {
-    syncCandidates();
+    await syncCandidates();
     for (const result of Object.values(state.results).filter(r => r.deliveryPending && r.status === "pending")) await publishResult(result);
     const due = !state.cycle.nextAt || Date.now() >= Date.parse(state.cycle.nextAt);
     if (!due || state.cycle.status === "failed" || state.cycle.status === "running") return;
