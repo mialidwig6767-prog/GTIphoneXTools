@@ -10,7 +10,7 @@ assert.equal(s.enqueueCandidate(state, { userId: "u2", guildId: "g1", kind: "med
 const crossRole = s.enqueueCandidate(state, { userId: "u1", guildId: "g1", kind: "media", applicationId: "a3", now: 1500 });
 assert.equal(crossRole.reason, "another-application-pending");
 assert.equal(state.candidates.u1.kind, "assistant");
-assert.equal(s.enqueueCandidate(state, { userId: "u3", guildId: "g1", kind: "player", applicationId: "a3", now: 1000 }).added, false);
+assert.throws(() => s.enqueueCandidate(state, { userId: "u3", guildId: "g1", kind: "player", applicationId: "a3", now: 1000 }), /assistant or media/i);
 assert.equal(s.beginCycle(state, 2000).started, true);
 assert.equal(s.claimCandidate(state, "u1", 3000), true);
 assert.equal(s.claimCandidate(state, "u2", 3000), false);
