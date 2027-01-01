@@ -84,6 +84,7 @@ async function preflight(guild) {
   if (new Set(ids).size !== ids.length) throw new Error("Для Auto Interview выберите четыре разных канала.");
   const roles = await Promise.all([s.candidateRoleId, s.assistantRoleId, s.mediaRoleId].map(id => guild.roles.fetch(id).catch(() => null)));
   if (roles.some(x => !x || x.managed)) throw new Error("Одна из ролей не найдена или управляется интеграцией.");
+  if (new Set([s.candidateRoleId, s.assistantRoleId, s.mediaRoleId]).size !== 3) throw new Error("Для кандидата, Assistant и Media нужны три разные роли.");
   const me = guild.members.me || await guild.members.fetchMe();
   if (!me.permissions.has("MoveMembers") || !me.permissions.has("Connect") || !me.permissions.has("Speak") || !me.permissions.has("ManageRoles")) throw new Error("Боту нужны права «Перемещать участников», «Подключаться», «Говорить» и «Управлять ролями».");
   if (roles.some(x => x.position >= me.roles.highest.position)) throw new Error("Роли Auto Interview должны находиться ниже высшей роли бота.");
@@ -182,6 +183,13 @@ async function publishResult(result) {
   }
 }
 
+async function notifyOwner(message) {
+  try {
+    const owner = await clientRef.users.fetch(OWNER_ID);
+    await owner.send({ content: message, components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("dm:delete:" + OWNER_ID).setLabel("🗑️").setStyle(ButtonStyle.Danger))] });
+  } catch (error) { console.warn("Auto Interview owner notification could not be delivered:", error.message); }
+}
+
 async function sendCandidateDm(userId, decision, kind) {
   try {
     const user = await clientRef.users.fetch(userId);
@@ -216,6 +224,7 @@ async function interviewCandidate(candidate, channels, voice) {
   if (!member || member.voice.channelId !== channels.waiting.id) {
     stateApi.markAbsent(state, candidate.userId); save(); return { absent: true };
   }
+  if (!member.permissionsIn(channels.interview).has("Connect") || !member.permissionsIn(channels.result).has("Connect")) throw new Error("Кандидату " + candidate.userId + " не разрешено подключаться к каналу обзвона или ожидания результата.");
   if (!stateApi.claimCandidate(state, candidate.userId)) return { skipped: true };
   save();
   await member.voice.setChannel(channels.interview.id, "XenoCore Auto Interview");
